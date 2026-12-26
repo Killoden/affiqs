@@ -461,16 +461,19 @@ void main(){
     const of = s => { const m = x.measureText(s), l = m.actualBoundingBoxLeft, r = m.actualBoundingBoxRight; return { mid: (r - l) / 2, ink: r + l, cap: m.actualBoundingBoxAscent, step: m.width }; };
     x.textAlign = "left";
     const cap = of("0").cap, start = w / 2 - of(text).step / 2, chars = [...text].map((c, n) => ({ c, at: start + (n ? of(text.slice(0, n)).step : 0), ...of(c) }));
-    if (tall <= 1.001) x.fillText(text, start, h / 2 + cap / 2);
+    // Двоеточие стоит ровно посередине цифр при любой высоте. Точка, как на айфоне, лежит на их нижней линии.
+    const dots = (cx, d) => { for (const y of text.includes(".") ? [cap * tall / 2 - d / 2] : [-1, 1].map(s => s * cap * (.27 + .15 * (tall - 1)))) { x.beginPath(); x.arc(cx, h / 2 + y, d / 2, 0, 7); x.fill(); } };
+    const mark = c => c === ":" || c === ".";
+    if (tall <= 1.001) for (const { c, at, mid } of chars) { if (mark(c)) dots(at + mid, of(".").ink); else x.fillText(c, at, h / 2 + cap / 2); }
     else if (light === "stretchy") {
-      const em = cap / .727, T = of("I").ink * (.92 + .16 * Math.min(1, (tall - 1) / .6)), wide = Math.max(.58 * em, T * 2.7), gap = Math.max(.075 * em, wide * .15), fade = Math.max(0, Math.min(1, (tall - 1.15) / .4));
-      const D = of(".").ink * (1 - fade), high = cap * tall, y = (h - high) / 2; let at = 0;
-      for (const c of chars) { c.mid = 0; c.ink = c.c === ":" ? (1 - fade) * T * 1.05 + fade * gap * .45 : c.c === "1" ? T * 2.17 : wide; c.at = at; at += c.ink + gap; }
+      const em = cap / .727, T = of("I").ink * (.92 + .16 * Math.min(1, (tall - 1) / .6)), wide = Math.max(.58 * em, T * 2.7), gap = Math.max(.075 * em, wide * .15);
+      const D = of(".").ink, high = cap * tall, y = (h - high) / 2; let at = 0;
+      for (const c of chars) { c.mid = 0; c.ink = mark(c.c) ? T * 1.05 : c.c === "1" ? T * 2.17 : wide; c.at = at; at += c.ink + gap; }
       const left = w / 2 - (at - gap) / 2; soft = T * .13;
       for (const c of chars) {
         const x0 = left + c.at; c.at = x0 + c.ink / 2;
-        if (c.c !== ":") stretchy(x, c.c, x0, y, c.ink, high, T);
-        else if (D > .5) for (const side of [-1, 1]) { x.beginPath(); x.arc(c.at, h / 2 + side * cap * (.27 + .15 * (tall - 1)), D / 2, 0, 7); x.fill(); }
+        if (!mark(c.c)) stretchy(x, c.c, x0, y, c.ink, high, T);
+        else dots(c.at, D);
       }
     }
     else {
@@ -478,10 +481,7 @@ void main(){
       const grow = trim || Math.max(0, (bar - of("I").ink) / 2), low = of("0").cap, deep = (cap * tall - grow * 2) / (low - trim * 2);
       for (const { c, at, mid, ink } of chars) {
         const cx = at + mid;
-        if (c === ":") { // точки круглые при любой высоте
-          for (const side of [-1, 1]) { x.beginPath(); x.arc(cx, h / 2 + side * cap * (.27 + .15 * (tall - 1)), Math.max(1, D / 2 - grow), 0, 7); x.fill(); }
-          continue;
-        }
+        if (mark(c)) { dots(cx, Math.max(2, D - grow * 2)); continue; } // точки круглые при любой высоте
         const t = of(c); x.save(); x.translate(cx, h / 2); x.scale((ink - grow * 2) / (t.ink - trim * 2), deep);
         x.fillText(c, -t.mid, low / 2);
         if (trim) { x.globalCompositeOperation = "destination-out"; x.lineWidth = trim * 2; x.lineJoin = "round"; x.strokeText(c, -t.mid, low / 2); }

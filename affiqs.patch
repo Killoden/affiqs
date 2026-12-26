@@ -50653,6 +50653,22 @@ index 11e83a6..ecf2d91 100644
  
      #[test]
      fn an_unreadable_command_line_is_asked_again_and_the_asking_ends() {
+diff --git a/crates/ardia-app/src/cli/folders.rs b/crates/ardia-app/src/cli/folders.rs
+index 1e30636..67b4fe2 100644
+--- a/crates/ardia-app/src/cli/folders.rs
++++ b/crates/ardia-app/src/cli/folders.rs
+@@ -36,7 +36,10 @@ pub fn mac_data_folder(bundle_id: Option<&str>) -> String {
+     };
+     bundle_id
+         .filter(usable)
+-        .map_or_else(|| DEV_DATA_FOLDER.to_owned(), str::to_owned)
++        .map_or_else(
++            || DEV_DATA_FOLDER.to_owned(),
++            |id| id.replace("com.ardia.browser", "Affiqs"),
++        )
+ }
+ 
+ pub fn default_data_dir(home: Option<&Path>, env: &dyn Fn(&str) -> Option<String>) -> PathBuf {
 diff --git a/crates/ardia-app/src/cli/mod.rs b/crates/ardia-app/src/cli/mod.rs
 index 86526ce..52f3bf4 100644
 --- a/crates/ardia-app/src/cli/mod.rs
@@ -50676,9 +50692,23 @@ index 86526ce..52f3bf4 100644
                  Ok(dir) => data_dir = Some(PathBuf::from(dir)),
                  Err(outcome) => return outcome,
 diff --git a/crates/ardia-app/src/cli/tests.rs b/crates/ardia-app/src/cli/tests.rs
-index efcbcb9..25bd81b 100644
+index efcbcb9..d5f66c1 100644
 --- a/crates/ardia-app/src/cli/tests.rs
 +++ b/crates/ardia-app/src/cli/tests.rs
+@@ -259,11 +259,11 @@ fn urls_switches_and_launch_services_noise_are_sorted() {
+     }
+     assert_eq!(
+         mac_data_folder(Some("com.ardia.browser")),
+-        "com.ardia.browser"
++        "Affiqs"
+     );
+     assert_eq!(
+         mac_data_folder(Some("com.ardia.browser.carryover")),
+-        "com.ardia.browser.carryover"
++        "Affiqs.carryover"
+     );
+     assert_eq!(mac_data_folder(Some(DEV_BUNDLE_ID)), DEV_DATA_FOLDER);
+     assert_eq!(mac_data_folder(None), DEV_DATA_FOLDER);
 @@ -419,7 +419,7 @@ fn the_version_is_the_release_stamp_or_the_crate_version() {
          panic!("--version ran the app");
      };
@@ -52257,6 +52287,19 @@ index f4dda28..50e19e9 100644
          window_schema()
      },
      method! {
+diff --git a/crates/ardia-app/src/control_peer/mod.rs b/crates/ardia-app/src/control_peer/mod.rs
+index da36179..5916eff 100644
+--- a/crates/ardia-app/src/control_peer/mod.rs
++++ b/crates/ardia-app/src/control_peer/mod.rs
+@@ -350,7 +350,7 @@ impl PeerToken {
+     }
+ }
+ 
+-pub const BROWSER_EXECUTABLES: &[&str] = &["ardia", "chrome"];
++pub const BROWSER_EXECUTABLES: &[&str] = &["affiqs", "ardia", "chrome"];
+ 
+ pub fn start_time_in_stat(stat: &str) -> Option<u64> {
+     let after_name = &stat[stat.rfind(')')? + 1..];
 diff --git a/crates/ardia-app/src/control_protocol.rs b/crates/ardia-app/src/control_protocol.rs
 index 4d376c7..a524e4f 100644
 --- a/crates/ardia-app/src/control_protocol.rs
@@ -54913,9 +54956,24 @@ index 0000000..9bc9270
 +    }
 +}
 diff --git a/crates/ardia-app/src/notifications_toast.rs b/crates/ardia-app/src/notifications_toast.rs
-index bc87515..d0c9527 100644
+index bc87515..e5ee9e5 100644
 --- a/crates/ardia-app/src/notifications_toast.rs
 +++ b/crates/ardia-app/src/notifications_toast.rs
+@@ -146,12 +146,12 @@ fn save_shortcut(path: &Path, executable: &Path, app_id: &str) -> windows::core:
+ }
+ 
+ fn ensure_shortcut(folder: &Path, executable: &Path) -> windows::core::Result<()> {
+-    let primary = folder.join("Ardia.lnk");
++    let primary = folder.join("Affiqs.lnk");
+     let path = if primary.exists() {
+         if shortcut_identity(&primary).is_ok_and(|id| id == APP_ID) {
+             return Ok(());
+         }
+-        folder.join("Ardia Notifications.lnk")
++        folder.join("Affiqs Notifications.lnk")
+     } else {
+         primary
+     };
 @@ -164,7 +164,7 @@ fn ensure_shortcut(folder: &Path, executable: &Path) -> windows::core::Result<()
  fn notifier() -> anyhow::Result<ToastNotifier> {
      let key = windows_registry::CURRENT_USER
@@ -54925,6 +54983,23 @@ index bc87515..d0c9527 100644
      key.set_string("CustomActivator", format!("{{{ACTIVATOR:?}}}"))?;
      ensure_shortcut(&programs_folder()?, &std::env::current_exe()?)?;
      Ok(ToastNotificationManager::CreateToastNotifierWithId(
+@@ -971,14 +971,14 @@ mod tests {
+         let _apartment = WinRtApartment::enter().unwrap();
+         let folder = tempfile::tempdir().unwrap();
+         let exe = std::env::current_exe().unwrap();
+-        let primary = folder.path().join("Ardia.lnk");
++        let primary = folder.path().join("Affiqs.lnk");
+         save_shortcut(&primary, &exe, "Ardia.Other").unwrap();
+         ensure_shortcut(folder.path(), &exe).unwrap();
+         assert_eq!(
+             shortcut_identity(&primary).unwrap().to_string(),
+             "Ardia.Other"
+         );
+-        let fallback = folder.path().join("Ardia Notifications.lnk");
++        let fallback = folder.path().join("Affiqs Notifications.lnk");
+         assert_eq!(shortcut_identity(&fallback).unwrap().to_string(), APP_ID);
+         std::fs::remove_file(&primary).unwrap();
+         ensure_shortcut(folder.path(), &exe).unwrap();
 diff --git a/crates/ardia-app/src/os_secrets/dpapi.rs b/crates/ardia-app/src/os_secrets/dpapi.rs
 index c85bd24..5cc9270 100644
 --- a/crates/ardia-app/src/os_secrets/dpapi.rs
@@ -55218,6 +55293,41 @@ index c7d5083..d69ae30 100644
      "appIconTintWithTheme",
      "fadeUnloadedTabs",
      "strikeSleepingTabs",
+diff --git a/crates/ardia-app/src/plugins/folders.rs b/crates/ardia-app/src/plugins/folders.rs
+index 0691ead..4d4176f 100644
+--- a/crates/ardia-app/src/plugins/folders.rs
++++ b/crates/ardia-app/src/plugins/folders.rs
+@@ -254,7 +254,7 @@ fn user_config_dir(config_home: Option<&std::ffi::OsStr>, home: Option<&Path>) -
+         .map(PathBuf::from)
+         .filter(|dir| dir.is_absolute())
+         .or_else(|| home.map(|home| home.join(".config")))
+-        .map(|config| config.join("ardia"))
++        .map(|config| config.join("affiqs"))
+ }
+ 
+ pub fn command_line_config_dir(config_dir: &Path, data_dir: Option<&Path>) -> Option<PathBuf> {
+diff --git a/crates/ardia-app/src/plugins/folders/tests.rs b/crates/ardia-app/src/plugins/folders/tests.rs
+index 27af83f..98d9ab0 100644
+--- a/crates/ardia-app/src/plugins/folders/tests.rs
++++ b/crates/ardia-app/src/plugins/folders/tests.rs
+@@ -3,7 +3,7 @@ use super::*;
+ #[test]
+ fn the_config_folder_follows_an_absolute_xdg_config_home_and_falls_back_to_home() {
+     let home = Path::new("/home/someone");
+-    let fallback = Some(home.join(".config/ardia"));
++    let fallback = Some(home.join(".config/affiqs"));
+     let flatpak = std::ffi::OsStr::new("/home/someone/.var/app/dev.ardia.Ardia/config");
+     assert_eq!(
+         user_config_dir(Some(flatpak), Some(home)),
+@@ -24,7 +24,7 @@ fn the_config_folder_follows_an_absolute_xdg_config_home_and_falls_back_to_home(
+ 
+ #[test]
+ fn the_command_lines_linux_folder_sits_inside_the_config_folder_or_its_override() {
+-    let config = Path::new("/home/someone/.config/ardia");
++    let config = Path::new("/home/someone/.config/affiqs");
+     for home in [None, Some(""), Some("relative")] {
+         let home = home.map(std::ffi::OsStr::new);
+         assert_eq!(nested_config_dir(config, home), config.join("config"));
 diff --git a/crates/ardia-app/src/plugins/official/archive.rs b/crates/ardia-app/src/plugins/official/archive.rs
 index 89e5050..bbeedba 100644
 --- a/crates/ardia-app/src/plugins/official/archive.rs
@@ -57388,7 +57498,7 @@ index 67cda4f..9b7f32e 100644
          ))
      };
 diff --git a/crates/ardia-app/src/windows_updates.rs b/crates/ardia-app/src/windows_updates.rs
-index 308895e..8048494 100644
+index 308895e..00a4afc 100644
 --- a/crates/ardia-app/src/windows_updates.rs
 +++ b/crates/ardia-app/src/windows_updates.rs
 @@ -25,7 +25,8 @@ mod settings;
@@ -57413,7 +57523,15 @@ index 308895e..8048494 100644
  pub const STABLE_FEED: &str = "windows-update-stable.feed";
  pub const NIGHTLY_FEED: &str = "windows-update-nightly.feed";
  pub const ENVELOPE_MAGIC: &[u8] = b"ardia-windows-update 1\n";
-@@ -55,7 +61,7 @@ pub const PREFS_FILE: &str = "update-settings.json";
+@@ -48,14 +54,14 @@ pub const RELEASE_HOSTS: [&str; 3] = [
+     "release-assets.githubusercontent.com",
+ ];
+ pub const MAX_REDIRECTS: usize = 5;
+-pub const BUILD_IDENTITY: &str = "Ardia.build.json";
++pub const BUILD_IDENTITY: &str = "Affiqs.info.json";
+ pub const UNINSTALLER: &str = "unins000.exe";
+ pub const DOWNLOADS_FOLDER: &str = "Updates";
+ pub const PREFS_FILE: &str = "update-settings.json";
  pub const FEED_DEADLINE: Duration = Duration::from_secs(30);
  pub const DOWNLOAD_DEADLINE: Duration = Duration::from_secs(30 * 60);
  const MAX_IDENTITY_BYTES: u64 = 4096;
@@ -59326,6 +59444,19 @@ index a9ae2c2..b342a60 100644
                      None,
                  ),
                  problem => {
+diff --git a/crates/ardia-sync/src/owner_check/windows.rs b/crates/ardia-sync/src/owner_check/windows.rs
+index 3a65b97..b601234 100644
+--- a/crates/ardia-sync/src/owner_check/windows.rs
++++ b/crates/ardia-sync/src/owner_check/windows.rs
+@@ -181,7 +181,7 @@ fn unpack_auth_buffer(buf: *const c_void, len: u32) -> Option<UnpackedCredential
+ }
+ 
+ fn confirm_with_credui(hwnd: Option<HWND>, reason: &str) -> bool {
+-    let caption: Vec<u16> = "Ardia".encode_utf16().chain([0]).collect();
++    let caption: Vec<u16> = "Affiqs".encode_utf16().chain([0]).collect();
+     let message: Vec<u16> = format!("Confirm it's you to {reason}.")
+         .encode_utf16()
+         .chain([0])
 diff --git a/crates/ardia-sync/src/rebase_tests.rs b/crates/ardia-sync/src/rebase_tests.rs
 index 15eebcb..400f563 100644
 --- a/crates/ardia-sync/src/rebase_tests.rs
@@ -59555,6 +59686,19 @@ index 2df925a..6b842e8 100644
  pub const MAX_SEALED_FILE_BYTES: usize = (1 << 30) + 4096;
  
  pub fn icloud_drive(home: &Path) -> PathBuf {
+diff --git a/crates/ardia-telemetry/src/native_crash/minidump.rs b/crates/ardia-telemetry/src/native_crash/minidump.rs
+index b33a1e6..3efbe9c 100644
+--- a/crates/ardia-telemetry/src/native_crash/minidump.rs
++++ b/crates/ardia-telemetry/src/native_crash/minidump.rs
+@@ -28,7 +28,7 @@ const MAX_SCAN_BYTES: u64 = 64 * 1024;
+ const MAX_WALK_STEPS: usize = 4 * MAX_FRAMES;
+ const NOT_A_CRASH: [u32; 3] = [0xffff_ffff, 0x0517_a7ed, 0x0cca_11ed];
+ const APP_LIBRARY: &str = "libardia_app.so";
+-const APP_BINARIES: [&str; 3] = ["ardia", "ardia.exe", "chrome"];
++const APP_BINARIES: [&str; 4] = ["ardia", "ardia.exe", "affiqs.exe", "chrome"];
+ const POINTER_BITS: u64 = 0x0000_ffff_ffff_ffff;
+ 
+ struct Reader<'a>(&'a [u8]);
 diff --git a/crates/ardia-theme/src/profile_theme.rs b/crates/ardia-theme/src/profile_theme.rs
 index 49b2009..6a7fa3e 100644
 --- a/crates/ardia-theme/src/profile_theme.rs
@@ -80416,28 +80560,107 @@ index 12683f6..29bf0c5 100644
  
  pub use crate::UpdateCpu as WindowsCpu;
  
+diff --git a/scripts/windows/gpui-layout.ps1 b/scripts/windows/gpui-layout.ps1
+index cdf98e9..f81a3d7 100644
+--- a/scripts/windows/gpui-layout.ps1
++++ b/scripts/windows/gpui-layout.ps1
+@@ -1,21 +1,21 @@
+ $GpuiLayout = @{
+-  Launcher = "Ardia.exe"
++  Launcher = "Affiqs.exe"
+   Engine = "chrome.dll"
+   EngineLauncher = "chrome.exe"
+-  AppLibrary = "ArdiaApp.dll"
+-  BuildIdentity = "Ardia.build.json"
+-  UpdateVerifier = "ardia-update-verify.exe"
++  AppLibrary = "AffiqsUI.dll"
++  BuildIdentity = "Affiqs.info.json"
++  UpdateVerifier = "affiqs-update-check.exe"
+   UpdateKey = "windows-update.pem"
+-  TestMarker = "Ardia.test-build"
++  TestMarker = "Affiqs.testbuild"
+   LegacyUiFolder = "ardia-ui"
+   LegacyUiEntry = "ardia-ui\index.html"
+   LegacyMigrator = "ardia-webui-migrate.exe"
+   AppUserModelId = "Ardia.Browser"
+-  Manifest = "ardia-gpui-files.txt"
++  Manifest = "affiqs-files.txt"
+ }
+ 
+ $GpuiOwnedEntries = @(
+-  "ArdiaApp.dll",
++  "AffiqsUI.dll",
+   "Resources\Extensions\ublock.fingerprint"
+ )
+ 
+@@ -24,11 +24,11 @@ $GpuiOwnedFolders = @(
+ )
+ 
+ $GpuiKeptFiles = @(
+-  "Ardia.exe",
+-  "ArdiaApp.dll",
+-  "Ardia.ico",
+-  "Ardia.build.json",
+-  "ardia-update-verify.exe",
++  "Affiqs.exe",
++  "AffiqsUI.dll",
++  "Affiqs.ico",
++  "Affiqs.info.json",
++  "affiqs-update-check.exe",
+   "windows-update.pem",
+   "chrome.dll",
+   "chrome_elf.dll",
+@@ -201,7 +201,7 @@ function Get-GpuiInstalledFiles {
+     $GpuiLayout.Launcher,
+     $GpuiLayout.AppLibrary,
+     $GpuiLayout.Engine,
+-    "Ardia.ico",
++    "Affiqs.ico",
+     $GpuiLayout.BuildIdentity,
+     $GpuiLayout.UpdateVerifier,
+     $GpuiLayout.UpdateKey,
 diff --git a/scripts/windows/installer/Ardia.iss b/scripts/windows/installer/Ardia.iss
-index c3fe6be..58a120c 100644
+index c3fe6be..e3382fb 100644
 --- a/scripts/windows/installer/Ardia.iss
 +++ b/scripts/windows/installer/Ardia.iss
-@@ -9,21 +9,46 @@
+@@ -1,5 +1,5 @@
+ #define Shell "gpui"
+-#define ShellMarker "ArdiaApp.dll"
++#define ShellMarker "AffiqsUI.dll"
+ #define LoginItemName "Ardia"
+ #define RetiredLoginItemName "Ardia WebUI"
+ #ifndef CompressionLevel
+@@ -9,21 +9,60 @@
  #define SolidCompressionMode "yes"
  #endif
  
 +; GlassFiles holds the look an "Ardia Glass" package starts with.
 +#ifdef GlassFiles
 +#define ShownName "Affiqs"
-+#define IconSource "{app}\Ardia.ico"
++#define IconSource "{app}\Affiqs.ico"
 +#define FileTag "Affiqs-Setup-"
 +#else
 +#define ShownName "Ardia"
-+#define IconSource "{app}\Ardia.exe,0"
++#define IconSource "{app}\Affiqs.exe,0"
 +#define FileTag "Ardia-Setup-"
 +#endif
 +#ifndef PackageId
 +#define PackageId "{47A92F18-32B0-4548-A1EF-72C217FE1836}"
 +#else
 +#define TestCopy
++#endif
++
++; Until 1.0.0 the program sat in a folder with the upstream name. A test copy moves between folders of its own.
++#ifdef TestCopy
++#define FolderName "AffiqsTest"
++#define OldFolderName "ArdiaTest"
++#define ConfigName "affiqs-test"
++#define OldConfigName "ardia-test"
++#else
++#define FolderName "Affiqs"
++#define OldFolderName "Ardia"
++#define ConfigName "affiqs"
++#define OldConfigName "ardia"
 +#endif
 +
  [Setup]
@@ -80459,8 +80682,10 @@ index c3fe6be..58a120c 100644
 +#else
  AppPublisherURL=https://ardia.dev
  AppSupportURL=https://github.com/ardia-browser/ardia/issues
+-DefaultDirName={localappdata}\Programs\Ardia
 +#endif
- DefaultDirName={localappdata}\Programs\Ardia
++DefaultDirName={localappdata}\Programs\{#FolderName}
++UsePreviousAppDir=no
  DisableDirPage=yes
  DisableProgramGroupPage=yes
  DisableReadyPage=yes
@@ -80471,11 +80696,13 @@ index c3fe6be..58a120c 100644
  Compression={#CompressionLevel}
  #ifndef NoLzmaThreads
  LZMANumBlockThreads=8
-@@ -34,12 +59,23 @@ ArchitecturesAllowed={#Allowed}
+@@ -33,13 +72,24 @@ SolidCompression={#SolidCompressionMode}
+ ArchitecturesAllowed={#Allowed}
  ArchitecturesInstallIn64BitMode={#Allowed}
  SetupIconFile={#Icon}
- UninstallDisplayIcon={app}\Ardia.ico
+-UninstallDisplayIcon={app}\Ardia.ico
 -UninstallDisplayName=Ardia
++UninstallDisplayIcon={app}\Affiqs.ico
 +UninstallDisplayName={#ShownName}
 +#ifdef GlassFiles
 +WizardStyle=modern dark
@@ -80496,24 +80723,32 @@ index c3fe6be..58a120c 100644
  [Tasks]
  Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
  
-@@ -54,29 +90,43 @@ Source: "{#Source}\Ardia.exe"; Flags: dontcopy
- Source: "{#Source}\ArdiaApp.dll"; Flags: dontcopy
+@@ -50,33 +100,47 @@ Source: "{#RetiredList}"; DestName: "retired-shell.txt"; Flags: dontcopy
+ #ifdef KeptList
+ Source: "{#KeptList}"; DestName: "kept-files.txt"; Flags: dontcopy
+ #endif
+-Source: "{#Source}\Ardia.exe"; Flags: dontcopy
+-Source: "{#Source}\ArdiaApp.dll"; Flags: dontcopy
++Source: "{#Source}\Affiqs.exe"; Flags: dontcopy
++Source: "{#Source}\AffiqsUI.dll"; Flags: dontcopy
  Source: "{#Source}\chrome_elf.dll"; Flags: dontcopy
  Source: "{#Source}\chrome.dll"; Flags: dontcopy
 -Source: "{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
-+Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "\Ardia.build.json"; Flags: recursesubdirs createallsubdirs ignoreversion
+-Source: "{#Icon}"; DestDir: "{app}"; DestName: "Ardia.ico"; Flags: ignoreversion
++Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "\Affiqs.info.json"; Flags: recursesubdirs createallsubdirs ignoreversion
 +; Last on purpose: an install that breaks off keeps the old number, so the update is offered again.
-+Source: "{#Source}\Ardia.build.json"; DestDir: "{app}"; Flags: ignoreversion
- Source: "{#Icon}"; DestDir: "{app}"; DestName: "Ardia.ico"; Flags: ignoreversion
++Source: "{#Source}\Affiqs.info.json"; DestDir: "{app}"; Flags: ignoreversion
++Source: "{#Icon}"; DestDir: "{app}"; DestName: "Affiqs.ico"; Flags: ignoreversion
  #ifdef ShellManifest
- Source: "{#ShellManifest}"; DestDir: "{app}"; DestName: "ardia-{#Shell}-files.txt"; Flags: ignoreversion
- #endif
- 
-+#ifdef GlassFiles
-+Source: "{#GlassFiles}\config.json"; DestDir: "{%USERPROFILE}\.config\ardia"; Flags: onlyifdoesntexist uninsneveruninstall
-+Source: "{#GlassFiles}\liquid-glass.json"; DestDir: "{%USERPROFILE}\.config\ardia\themes"; Flags: onlyifdoesntexist uninsneveruninstall
+-Source: "{#ShellManifest}"; DestDir: "{app}"; DestName: "ardia-{#Shell}-files.txt"; Flags: ignoreversion
++Source: "{#ShellManifest}"; DestDir: "{app}"; DestName: "affiqs-files.txt"; Flags: ignoreversion
 +#endif
 +
++#ifdef GlassFiles
++Source: "{#GlassFiles}\config.json"; DestDir: "{%USERPROFILE}\.config\{#ConfigName}"; Flags: onlyifdoesntexist uninsneveruninstall
++Source: "{#GlassFiles}\liquid-glass.json"; DestDir: "{%USERPROFILE}\.config\{#ConfigName}\themes"; Flags: onlyifdoesntexist uninsneveruninstall
+ #endif
+ 
  [UninstallDelete]
  Type: files; Name: "{app}\debug.log"
  Type: dirifempty; Name: "{app}"
@@ -80538,46 +80773,49 @@ index c3fe6be..58a120c 100644
 +Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\Application"; ValueType: string; ValueName: "ApplicationCompany"; ValueData: "{#ShownName}"
  Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\Application"; ValueType: string; ValueName: "AppUserModelId"; ValueData: "Ardia.Browser"
 -Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Ardia.exe,0"
-+Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{#IconSource}"
- Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Ardia.exe"" --single-argument %1"
+-Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Ardia.exe"" --single-argument %1"
 -Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia"; ValueType: string; ValueName: ""; ValueData: "Ardia"; Flags: uninsdeletekey
 -Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "Ardia"
 -Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\Ardia.exe,0"
++Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{#IconSource}"
++Root: HKCU; Subkey: "Software\Classes\ArdiaHTM\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Affiqs.exe"" --single-argument %1"
 +Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia"; ValueType: string; ValueName: ""; ValueData: "{#ShownName}"; Flags: uninsdeletekey
 +Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#ShownName}"
 +Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{#IconSource}"
  Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Browse the web"
  Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities\FileAssociations"; ValueType: string; ValueName: ".htm"; ValueData: "ArdiaHTM"
  Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities\FileAssociations"; ValueType: string; ValueName: ".html"; ValueData: "ArdiaHTM"
-@@ -88,7 +138,7 @@ Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities\FileA
+@@ -88,8 +152,8 @@ Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities\FileA
  Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities\StartMenu"; ValueType: string; ValueName: "StartMenuInternet"; ValueData: "Ardia"
  Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities\URLAssociations"; ValueType: string; ValueName: "http"; ValueData: "ArdiaHTM"
  Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\Capabilities\URLAssociations"; ValueType: string; ValueName: "https"; ValueData: "ArdiaHTM"
 -Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Ardia.exe,0"
+-Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Ardia.exe"""
 +Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{#IconSource}"
- Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Ardia.exe"""
++Root: HKCU; Subkey: "Software\Clients\StartMenuInternet\Ardia\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Affiqs.exe"""
  Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Ardia"; ValueData: "Software\Clients\StartMenuInternet\Ardia\Capabilities"; Flags: uninsdeletevalue
  Root: HKCU; Subkey: "Software\Classes\.htm\OpenWithProgids"; ValueType: string; ValueName: "ArdiaHTM"; ValueData: ""; Flags: uninsdeletevalue
-@@ -100,12 +150,14 @@ Root: HKCU; Subkey: "Software\Classes\.xht\OpenWithProgids"; ValueType: string;
+ Root: HKCU; Subkey: "Software\Classes\.html\OpenWithProgids"; ValueType: string; ValueName: "ArdiaHTM"; ValueData: ""; Flags: uninsdeletevalue
+@@ -100,12 +164,14 @@ Root: HKCU; Subkey: "Software\Classes\.xht\OpenWithProgids"; ValueType: string;
  Root: HKCU; Subkey: "Software\Classes\.xhtml\OpenWithProgids"; ValueType: string; ValueName: "ArdiaHTM"; ValueData: ""; Flags: uninsdeletevalue
  
  [Icons]
 -Name: "{autoprograms}\Ardia"; Filename: "{app}\Ardia.exe"; IconFilename: "{app}\Ardia.ico"; AppUserModelID: "Ardia.Browser"
 -Name: "{autodesktop}\Ardia"; Filename: "{app}\Ardia.exe"; IconFilename: "{app}\Ardia.ico"; AppUserModelID: "Ardia.Browser"; Tasks: desktopicon
-+Name: "{autoprograms}\{#ShownName}"; Filename: "{app}\Ardia.exe"; IconFilename: "{app}\Ardia.ico"; AppUserModelID: "Ardia.Browser"
-+Name: "{autodesktop}\{#ShownName}"; Filename: "{app}\Ardia.exe"; IconFilename: "{app}\Ardia.ico"; AppUserModelID: "Ardia.Browser"; Tasks: desktopicon
++Name: "{autoprograms}\{#ShownName}"; Filename: "{app}\Affiqs.exe"; IconFilename: "{app}\Affiqs.ico"; AppUserModelID: "Ardia.Browser"
++Name: "{autodesktop}\{#ShownName}"; Filename: "{app}\Affiqs.exe"; IconFilename: "{app}\Affiqs.ico"; AppUserModelID: "Ardia.Browser"; Tasks: desktopicon
 +
 +#endif
  
  [Run]
 -Filename: "{app}\Ardia.exe"; Description: "Open Ardia"; Flags: nowait postinstall skipifsilent
 -Filename: "{app}\Ardia.exe"; Flags: nowait skipifnotsilent; Check: RelaunchAsked
-+Filename: "{app}\Ardia.exe"; Description: "Open {#ShownName}"; Flags: nowait postinstall skipifsilent
-+Filename: "{app}\Ardia.exe"; Flags: nowait skipifnotsilent; Check: OpensAfterwards
++Filename: "{app}\Affiqs.exe"; Description: "Open {#ShownName}"; Flags: nowait postinstall skipifsilent
++Filename: "{app}\Affiqs.exe"; Flags: nowait skipifnotsilent; Check: OpensAfterwards
  
  [Code]
  function CreateFile(Name: String; Access, Share, Security, Disposition, Flags, Template: Cardinal): Cardinal;
-@@ -126,6 +178,16 @@ begin
+@@ -126,6 +192,16 @@ begin
    Result := ExpandConstant('{param:relaunch|0}') = '1';
  end;
  
@@ -80594,18 +80832,69 @@ index c3fe6be..58a120c 100644
  function OpenedByNobody(Path: String): Boolean;
  var
    Handle: Cardinal;
-@@ -276,7 +338,9 @@ var
+@@ -159,9 +235,19 @@ begin
+   Result := FileExists(Path) and not OpenedByNobody(Path) and not ReplaceableWhileOpen(Path);
+ end;
+ 
++function OldFolder: String;
++begin
++  Result := ExpandConstant('{localappdata}\Programs\{#OldFolderName}');
++end;
++
++function OldLauncher: String;
++begin
++  Result := OldFolder + '\Ardia.exe';
++end;
++
+ function AppBlocksUpdate: Boolean;
+ begin
+-  Result := BlocksUpdate(ExpandConstant('{app}\Ardia.exe')) or BlocksUpdate(ExpandConstant('{app}\chrome.dll')) or BlocksUpdate(ExpandConstant('{app}\ArdiaApp.dll'));
++  Result := BlocksUpdate(OldLauncher) or BlocksUpdate(OldFolder + '\chrome.dll') or BlocksUpdate(OldFolder + '\ArdiaApp.dll') or BlocksUpdate(ExpandConstant('{app}\Affiqs.exe')) or BlocksUpdate(ExpandConstant('{app}\chrome.dll')) or BlocksUpdate(ExpandConstant('{app}\AffiqsUI.dll'));
+ end;
+ 
+ function FolderBlocksUpdate(Folder: String): Boolean;
+@@ -189,7 +275,7 @@ end;
+ procedure CurPageChanged(CurPageID: Integer);
+ begin
+   if (CurPageID <> wpPreparing) or not RelaunchAsked then Exit;
+-  if FolderBlocksUpdate(ExpandConstant('{app}')) then
++  if FolderBlocksUpdate(ExpandConstant('{app}')) or FolderBlocksUpdate(OldFolder) then
+   begin
+     WizardForm.PreparingYesRadio.Checked := True;
+     Exit;
+@@ -233,7 +319,7 @@ var
+   I: Integer;
+ begin
+   Result := 0;
+-  Names := ['Ardia.exe', 'ArdiaApp.dll', 'chrome_elf.dll', 'chrome.dll'];
++  Names := ['Affiqs.exe', 'AffiqsUI.dll', 'chrome_elf.dll', 'chrome.dll'];
+   try
+     for I := 0 to GetArrayLength(Names) - 1 do
+     begin
+@@ -263,7 +349,7 @@ begin
+     StringChangeEx(Launcher, '''', '\''', True);
+     Locator := CreateOleObject('WbemScripting.SWbemLocator');
+     Service := Locator.ConnectServer('.', 'root\CIMV2');
+-    Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE ExecutablePath = ''' + Launcher + ''' AND NOT CommandLine LIKE ''%Ardia.exe" --type=[a-z]%'' AND NOT CommandLine LIKE ''%Ardia.exe --type=[a-z]%''');
++    Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE ExecutablePath = ''' + Launcher + ''' AND NOT CommandLine LIKE ''%.exe" --type=[a-z]%'' AND NOT CommandLine LIKE ''%.exe --type=[a-z]%''');
+     Result := Found.Count > 0;
+   except
+     Log('Whether Ardia still runs could not be checked: ' + GetExceptionMessage);
+@@ -275,8 +361,11 @@ var
+   Launcher: String;
    Code: Integer;
  begin
-   Launcher := ExpandConstant('{app}\Ardia.exe');
+-  Launcher := ExpandConstant('{app}\Ardia.exe');
 -  if GetSystemMetrics($2000) <> 0 then
++  Launcher := ExpandConstant('{app}\Affiqs.exe');
++  if not FileExists(Launcher) then Launcher := OldLauncher;
 +  if StayClosed then
 +    Log('Nobody asked for this update, so Ardia stays closed')
 +  else if GetSystemMetrics($2000) <> 0 then
      Log('Windows is shutting down, so Ardia stays closed')
    else if ArdiaRuns(Launcher) then
      Log('Ardia still runs, so it is not opened again')
-@@ -307,7 +371,7 @@ begin
+@@ -307,7 +396,7 @@ begin
    if RelaunchAsked and AppBlocksUpdate then
    begin
      Log('Ardia was still running, or another program kept its files from being replaced, for 30 s, so the update stops without changing it');
@@ -80614,7 +80903,7 @@ index c3fe6be..58a120c 100644
      ReopenArdia;
      Exit;
    end;
-@@ -316,7 +380,7 @@ begin
+@@ -316,7 +405,7 @@ begin
    if Block < 0 then
      Result := 'Setup could not check the new files, so nothing was installed or changed. Make sure this PC has free disk space, then run this installer again.'
    else
@@ -80623,8 +80912,168 @@ index c3fe6be..58a120c 100644
    if RelaunchAsked then ReopenAfterBlock(Block);
  end;
  
+@@ -331,12 +420,11 @@ begin
+   Result := Lowercase(ExpandConstant('{app}'));
+ end;
+ 
+-function LaunchesThisArdia(Command: String): Boolean;
++function LaunchesExe(Exe, Command: String): Boolean;
+ var
+-  Exe, Rest, Next: String;
++  Rest, Next: String;
+ begin
+   Result := False;
+-  Exe := ExpandConstant('{app}\Ardia.exe');
+   Command := Trim(Command);
+   if CompareText(Copy(Command, 1, Length(Exe) + 2), '"' + Exe + '"') = 0 then
+     Rest := Copy(Command, Length(Exe) + 3, Length(Command))
+@@ -350,6 +438,11 @@ begin
+   Result := (Rest = '') or (CompareText(Rest, '--ardia-shell=webui') = 0) or (CompareText(Rest, '--ardia-shell=rnw') = 0);
+ end;
+ 
++function LaunchesThisArdia(Command: String): Boolean;
++begin
++  Result := LaunchesExe(ExpandConstant('{app}\Affiqs.exe'), Command) or LaunchesExe(OldLauncher, Command);
++end;
++
+ function LoginItemLaunchesThisArdia(Name: String): Boolean;
+ var
+   Command: String;
+@@ -361,7 +454,7 @@ function WriteLoginItem(Name: String): Boolean;
+ var
+   Command, Wanted: String;
+ begin
+-  Wanted := '"' + ExpandConstant('{app}\Ardia.exe') + '"';
++  Wanted := '"' + ExpandConstant('{app}\Affiqs.exe') + '"';
+   Result := RegQueryStringValue(HKCU, LoginItemsKey, Name, Command) and (Command = Wanted);
+   if Result then Exit;
+   Result := RegWriteStringValue(HKCU, LoginItemsKey, Name, Wanted);
+@@ -713,7 +806,7 @@ var
+ begin
+   Result := False;
+   if not PreviousOwnFound then Exit;
+-  Manifest := 'ardia-{#Shell}-files.txt';
++  Manifest := 'affiqs-files.txt';
+   if not ReadManifest(Folder, Manifest, Current) then
+   begin
+     Log('Own files: the new ' + Manifest + ' could not be read safely, so files the last build shipped stay');
+@@ -745,7 +838,7 @@ var
+   Folder: String;
+ begin
+   Folder := ExpandConstant('{app}');
+-  PreviousOwnFound := ReadManifest(Folder, 'ardia-{#Shell}-files.txt', PreviousOwn);
++  PreviousOwnFound := ReadManifest(Folder, 'affiqs-files.txt', PreviousOwn);
+   if not PreviousOwnFound then SetArrayLength(PreviousOwn, 0);
+   AddPendingOwnFiles;
+ end;
+@@ -773,7 +866,7 @@ begin
+     RetiredChecked := RemoveRetiredShell(Folder, Failed);
+     if StaleChecked then
+       RegDeleteValue(HKCU, PendingOwnKey, PendingOwnValue);
+-    if not KeepOwnership(Folder + '\ardia-{#Shell}-files.txt', Failed) then
++    if not KeepOwnership(Folder + '\affiqs-files.txt', Failed) then
+       Log('Retired shell: the files left behind went unrecorded, so ardia-webui-files.txt stays to name them next time')
+     else if RetiredChecked and FileExists(Folder + '\ardia-webui-files.txt') and PathWithoutLinks(Folder, 'ardia-webui-files.txt') then
+       if not DeleteFile(Folder + '\ardia-webui-files.txt') then
+@@ -785,8 +878,85 @@ end;
+ 
+ #endif
+ 
++{ Shortcuts people made or pinned themselves keep working: only the program they open changes. }
++procedure RepointShortcuts(Folder: String);
++var
++  Found: TFindRec;
++  Shell, Link: Variant;
++begin
++  if not FindFirst(Folder + '\*.lnk', Found) then Exit;
++  try
++    Shell := CreateOleObject('WScript.Shell');
++    repeat
++      try
++        Link := Shell.CreateShortcut(Folder + '\' + Found.Name);
++        if CompareText(Link.TargetPath, OldLauncher) = 0 then
++        begin
++          Link.TargetPath := ExpandConstant('{app}\Affiqs.exe');
++          Link.WorkingDirectory := ExpandConstant('{app}');
++          Link.IconLocation := ExpandConstant('{app}\Affiqs.ico') + ',0';
++          Link.Save;
++          Log('Shortcut ' + Found.Name + ': opens the new folder now');
++        end;
++      except
++        Log('Shortcut ' + Found.Name + ' could not be changed: ' + GetExceptionMessage);
++      end;
++    until not FindNext(Found);
++  finally
++    FindClose(Found);
++  end;
++end;
++
++procedure MoveSettingsFolder;
++var
++  Before, After: String;
++  Code: Integer;
++begin
++  Before := ExpandConstant('{%USERPROFILE}\.config\{#OldConfigName}');
++  After := ExpandConstant('{%USERPROFILE}\.config\{#ConfigName}');
++  if not DirExists(Before) or DirExists(After) then Exit;
++  if RenameFile(Before, After) then
++    Log('Settings folder: moved to ' + After)
++  else if Exec(ExpandConstant('{sys}\xcopy.exe'), '"' + Before + '" "' + After + '\" /E /H /I /Q /Y', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
++    Log('Settings folder: another program has it open, so it was copied to ' + After)
++  else
++    Log('Settings folder: could not be moved or copied (' + IntToStr(Code) + ')');
++end;
++
++procedure LeaveOldFolder;
++var
++  Round: Integer;
++begin
++  if not FileExists(OldFolder + '\ArdiaApp.dll') and not FileExists(OldFolder + '\Ardia.build.json') then Exit;
++  if not FileExists(ExpandConstant('{app}\Affiqs.exe')) or not FileExists(ExpandConstant('{app}\Affiqs.info.json')) then Exit;
++  RepointShortcuts(ExpandConstant('{autodesktop}'));
++  RepointShortcuts(ExpandConstant('{autoprograms}'));
++  RepointShortcuts(ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'));
++  RepointShortcuts(ExpandConstant('{userappdata}\Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu'));
++  for Round := 1 to 20 do
++  begin
++    if DelTree(OldFolder, True, True, True) then Break;
++    Sleep(500);
++  end;
++  if DirExists(OldFolder) then
++    Log('Old folder: some files are in use, so ' + OldFolder + ' goes with the next update')
++  else
++    Log('Old folder: removed ' + OldFolder);
++end;
++
++procedure RegisterExtraCloseApplicationsResources;
++begin
++  if FileExists(OldLauncher) then
++  begin
++    RegisterExtraCloseApplicationsResource(False, OldLauncher);
++    RegisterExtraCloseApplicationsResource(False, OldFolder + '\chrome.dll');
++  end;
++end;
++
+ procedure CurStepChanged(CurStep: TSetupStep);
+ begin
++  if CurStep = ssInstall then
++    MoveSettingsFolder;
+ #ifdef RetiredList
+   if CurStep = ssInstall then
+     NoteInstalledShells
+@@ -794,7 +964,10 @@ begin
+     RemoveFilesNoLongerShipped;
+ #endif
+   if CurStep = ssPostInstall then
++  begin
+     UpdateLoginItems;
++    LeaveOldFolder;
++  end;
+ end;
+ 
+ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 diff --git a/scripts/windows/make-installer.ps1 b/scripts/windows/make-installer.ps1
-index 01dec92..339e3c5 100644
+index 01dec92..a90029d 100644
 --- a/scripts/windows/make-installer.ps1
 +++ b/scripts/windows/make-installer.ps1
 @@ -3,6 +3,8 @@ param(
@@ -80636,13 +81085,27 @@ index 01dec92..339e3c5 100644
    [switch]$FastCompression
  )
  
-@@ -38,6 +40,10 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
+@@ -27,17 +29,21 @@ function Install-Compiler([string]$installed, [string]$scratch) {
+   if ($run.ExitCode -ne 0) { throw "Inno Setup's installer exited with $($run.ExitCode)" }
+ }
+ 
+-if (-not (Test-Path -LiteralPath (Join-Path $Source "Ardia.exe") -PathType Leaf)) { throw "'$Source' has no Ardia.exe" }
+-if (-not (Test-Path -LiteralPath (Join-Path $Source "ArdiaApp.dll") -PathType Leaf)) { throw "'$Source' has no ArdiaApp.dll" }
++if (-not (Test-Path -LiteralPath (Join-Path $Source "Affiqs.exe") -PathType Leaf)) { throw "'$Source' has no Affiqs.exe" }
++if (-not (Test-Path -LiteralPath (Join-Path $Source "AffiqsUI.dll") -PathType Leaf)) { throw "'$Source' has no AffiqsUI.dll" }
+ if (-not (Test-Path -LiteralPath (Join-Path $Source "chrome.dll") -PathType Leaf)) { throw "'$Source' has no chrome.dll: the installer ships the app assembled with the engine" }
+ $sourceRoot = (Resolve-Path -LiteralPath $Source).Path
+-if (Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Force -Filter "Ardia.test-build" | Select-Object -First 1) { throw "'$Source' holds an Ardia.test-build marker" }
++if (Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Force -Filter "Affiqs.testbuild" | Select-Object -First 1) { throw "'$Source' holds an Affiqs.testbuild marker" }
+ $problems = Get-GpuiLayoutProblems $sourceRoot
+ if ($problems.Count) { throw "'$Source' is not a shippable GPUI build: $($problems -join '; ')" }
+ New-Item -ItemType Directory -Force -Path $Out | Out-Null
  $outRoot = (Resolve-Path -LiteralPath $Out).Path
  if (-not $Version) { $Version = & (Join-Path $PSScriptRoot "project-version.ps1") }
  $icon = Join-Path $repository "scripts\windows\engine\inputs\Ardia.ico"
 +if ($GlassFiles) {
 +  $GlassFiles = (Resolve-Path -LiteralPath $GlassFiles).Path
-+  $icon = Join-Path $GlassFiles "Ardia.ico"
++  $icon = Join-Path $GlassFiles "Affiqs.ico"
 +}
  $script = Join-Path $PSScriptRoot "installer\Ardia.iss"
  

@@ -425,7 +425,14 @@ void main(){
     const c = new OffscreenCanvas(W, H), x = c.getContext("2d", { willReadFrequently: true });
     x.scale(scale, scale); x.font = font; x.textAlign = "center"; x.textBaseline = "alphabetic"; x.letterSpacing = spacing;
     const m = x.measureText("0");
-    x.fillText(text, w / 2, h / 2 + m.actualBoundingBoxAscent / 2);
+    const cap = m.actualBoundingBoxAscent, at = text.indexOf(":");
+    if (at < 0) x.fillText(text, w / 2, h / 2 + cap / 2);
+    else { // точки часов стоят ровно посередине цифр
+      const full = x.measureText(text).width, left = w / 2 - full / 2, dot = x.measureText("."), r = (dot.actualBoundingBoxLeft + dot.actualBoundingBoxRight) / 2;
+      const from = x.measureText(text.slice(0, at)).width, to = x.measureText(text.slice(0, at + 1)).width; x.textAlign = "left";
+      x.fillText(text.slice(0, at), left, h / 2 + cap / 2); x.fillText(text.slice(at + 1), left + to, h / 2 + cap / 2);
+      for (const side of [-1, 1]) { x.beginPath(); x.arc(left + (from + to) / 2, h / 2 + side * cap * .27, r, 0, 7); x.fill(); }
+    }
     const a = x.getImageData(0, 0, W, H).data, n = W * H;
     const out = new Float64Array(n), inn = new Float64Array(n), r = new Float32Array(n);
     for (let i = 0; i < n; i++) {

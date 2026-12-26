@@ -14,6 +14,8 @@ for size in 16 32 128 256 512; do
 done
 rm -rf "$res/AppIcon.icon"
 
+# the free machines have little memory: fewer things at once and no link-time pass over everything
+export CARGO_BUILD_JOBS=3 CARGO_PROFILE_RELEASE_LTO=off
 export ARDIA_RELEASE_VERSION="$VERSION" ARDIA_ENGINE_GH_DEADLINE=1200
 bash src/scripts/build-gpui-macos.sh --release --brand release --arch "$ARCH" --out "$root/app-out"
 

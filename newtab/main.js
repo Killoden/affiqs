@@ -26,7 +26,7 @@
   const CAP = .727, TALL = 3.2; // высота цифры в долях шрифта и предел растягивания
   const DEFAULTS = {
     color: "theme", own: { h: 205, s: 70, l: 50 }, scene: "folds", media: null, library: [], pause: true,
-    clock: { show: true, date: true, h12: false, font: "inter", style: "glass", size: 1, tall: 1, x: .5, y: .325, ink: "#ffd08a", label: "" },
+    clock: { show: true, date: true, h12: false, dot: false, font: "inter", style: "glass", size: 1, tall: 1, x: .5, y: .325, ink: "#ffd08a", label: "" },
     search: "under", searchSize: 1, dock: true, dockSize: 1, dockGlass: true, shape: "soft", frost: .94, speed: 1, custom: null, sites: null
   };
   const store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
@@ -139,7 +139,8 @@
 
   // ---------- часы ----------
   let made = "", swap = 0, shift = 0, set = null;
-  const clockText = d => cfg.clock.h12 ? `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}` : d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const clockText = d => timeText(d).replace(":", cfg.clock.dot ? "." : ":");
+  const timeText = d => cfg.clock.h12 ? `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}` : d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
   const font = () => FONTS.find(f => f[0] === cfg.clock.font) || FONTS[0];
   const meter = new OffscreenCanvas(1, 1).getContext("2d");
   function ink() {
@@ -461,7 +462,7 @@
 Ответь ТОЛЬКО одним объектом JSON, без пояснений. Можно указать лишь то, что меняешь.
 color: {"Base","Deep","Bright","Glow"} в виде #rrggbb. Base и Deep очень тёмные (фон и тени), Bright насыщенный (волны), Glow светлый (блики). Текст на экране белый, фон должен оставаться тёмным.
 scene: "folds" складки ткани, "glow" мягкое сияние, "peaks" горы, "planet" планета.
-clock: {show, date: true или false, h12: true или false, font: "inter" | "thin" | "heavy" | "tech" | "serif" | "mono", style: "glass" | "frost" | "white" | "color" (в цвет Glow) | "own" (цвет ink), ink: "#rrggbb", size: 0.5–1.5, tall: 1–3.2 (во сколько раз цифры вытянуты вверх), x: 0–1 (0.5 середина), y: 0.13–0.55 (меньше значит выше), label: надпись вместо даты до 60 букв или ""}
+clock: {show, date: true или false, h12: true или false, dot: true (точка между часами и минутами) или false (двоеточие), font: "inter" | "thin" | "heavy" | "tech" | "serif" | "mono", style: "glass" | "frost" | "white" | "color" (в цвет Glow) | "own" (цвет ink), ink: "#rrggbb", size: 0.5–1.5, tall: 1–3.2 (во сколько раз цифры вытянуты вверх), x: 0–1 (0.5 середина), y: 0.13–0.55 (меньше значит выше), label: надпись вместо даты до 60 букв или ""}
 search: "under" | "bottom" | "hide". searchSize: 0.5–1.6.
 dock: true или false. dockSize: 0.6–1.25. dockGlass: true или false. shape: "soft" | "round" | "square".
 frost: 0–1, матовость стекла. speed: 0–3, скорость обоев.`;
@@ -474,7 +475,7 @@ frost: 0–1, матовость стекла. speed: 0–3, скорость о
     const bool = v => typeof v === "boolean" ? v : undefined, hex = v => /^#[0-9a-f]{6}$/i.test(v) ? v : undefined, c = j.clock && typeof j.clock === "object" ? j.clock : {};
     const real = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
     const look = real({ scene: one(j.scene, SCENES.map(s => s[0])), search: one(j.search, ["under", "bottom", "hide"]), searchSize: num(j.searchSize, .5, 1.6), dock: bool(j.dock), dockSize: num(j.dockSize, .6, 1.25), dockGlass: bool(j.dockGlass), shape: one(j.shape, ["soft", "round", "square"]), frost: num(j.frost, 0, 1), speed: num(j.speed, 0, 3) });
-    const clock = real({ show: bool(c.show), date: bool(c.date), h12: bool(c.h12), font: one(c.font, FONTS.map(f => f[0])), style: one(c.style, ["glass", "frost", "white", "color", "own"]), ink: hex(c.ink), size: num(c.size, .5, 1.5), tall: num(c.tall, 1, TALL), x: num(c.x, 0, 1), y: num(c.y, .13, .55), label: typeof c.label === "string" ? c.label.slice(0, 60) : undefined });
+    const clock = real({ show: bool(c.show), date: bool(c.date), h12: bool(c.h12), dot: bool(c.dot), font: one(c.font, FONTS.map(f => f[0])), style: one(c.style, ["glass", "frost", "white", "color", "own"]), ink: hex(c.ink), size: num(c.size, .5, 1.5), tall: num(c.tall, 1, TALL), x: num(c.x, 0, 1), y: num(c.y, .13, .55), label: typeof c.label === "string" ? c.label.slice(0, 60) : undefined });
     if (j.color && PARTS.every(k => hex(j.color[k]))) { look.color = "custom"; look.custom = Object.fromEntries(PARTS.map(k => [k, j.color[k]])); }
     return Object.keys(look).length + Object.keys(clock).length ? { look, clock } : null;
   }
@@ -592,7 +593,7 @@ frost: 0–1, матовость стекла. speed: 0–3, скорость о
     },
     clock() {
       const c = cfg.clock, m = media(), out = [], redo = () => { layout(); springs(); sync(); };
-      out.push(block("Показывать", toggler("Часы", c.show, on => change(() => { c.show = on; }, redo)), toggler("Дата", c.date, on => change(() => { c.date = on; }, redo)), toggler("12-часовой формат", c.h12, on => change(() => { c.h12 = on; }, redo))));
+      out.push(block("Показывать", toggler("Часы", c.show, on => change(() => { c.show = on; }, redo)), toggler("Дата", c.date, on => change(() => { c.date = on; }, redo)), toggler("12-часовой формат", c.h12, on => change(() => { c.h12 = on; }, redo)), toggler("Одна точка вместо двоеточия", c.dot, on => change(() => { c.dot = on; }, redo))));
       if (!c.show) return out;
       const fonts = el("div", { className: "fonts" });
       for (const [id, name, weight, family] of FONTS) { const b = el("button", { type: "button" }, el("b", { textContent: "12" }), el("span", { textContent: name })); b.firstChild.style.font = `${weight} 27px/1 ${family}`; b.setAttribute("aria-pressed", c.font === id); b.onclick = () => change(() => { c.font = id; }, redo); fonts.append(b); }
