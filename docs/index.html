@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Affiqs Browser — стеклянный браузер</title>
+<meta name="description" content="Affiqs Browser: бесплатный браузер с прозрачным окном, живым главным экраном и блокировкой рекламы. Обновляется сам, код открыт.">
+<meta property="og:title" content="Affiqs Browser — стеклянный браузер">
+<meta property="og:description" content="Прозрачное окно, живой главный экран, без рекламы. Бесплатно.">
+<meta property="og:image" content="https://affiqs.vercel.app/window.jpg">
+<link rel="canonical" href="https://affiqs.vercel.app/">
+<meta name="theme-color" content="#05152b">
+<link rel="icon" href="icon.png">
+<link rel="preload" href="inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div class="hero">
+    <h1 id="name">Affiqs</h1>
+    <p class="lead">Стеклянный браузер, который настраиваешь под себя</p>
+    <div class="acts">
+      <a class="get" id="get" href="https://github.com/Killoden/affiqs/releases/latest/download/Affiqs-Setup-x64.exe">Скачать для Windows</a>
+      <a class="get" id="mac" href="https://github.com/Killoden/affiqs/releases/latest/download/Affiqs-Mac-Apple.dmg" hidden>Скачать для Mac</a>
+      <a class="git" id="git" href="https://github.com/Killoden/affiqs"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a>
+    </div>
+    <p class="small">Бесплатно. Windows 10 и 11, 64 бита<span id="size"></span><span id="macnote" hidden><br>macOS 14 и новее. Для старых Mac на Intel есть <a href="https://github.com/Killoden/affiqs/releases/latest/download/Affiqs-Mac-Intel.dmg">отдельный файл</a></span></p>
+    <div id="dots" role="group" aria-label="Цвет"></div>
+  </div>
+</header>
+
+<main>
+  <figure class="shot" id="shot">
+    <img src="window.jpg" width="1280" height="820" alt="Окно Affiqs: вкладки сверху, закреплённые сайты слева, стеклянные часы и поиск">
+  </figure>
+</main>
+
+<section class="space" id="space">
+  <div class="stage">
+    <img src="hero.jpg" width="1280" height="820" loading="lazy" alt="Главный экран: космонавт с фотографии стоит перед стеклянными часами">
+    <canvas id="gl2" aria-hidden="true"></canvas>
+    <div class="cap">
+      <h2>Своя картинка, гифка или видео</h2>
+      <p>Кинь файл на главный экран, и он станет фоном. Affiqs сам найдёт человека или предмет и поставит его перед часами. Всё считается на твоём компьютере.</p>
+    </div>
+  </div>
+</section>
+
+<main>
+  <section class="facts" id="facts">
+    <div><h3>Без рекламы</h3><p>uBlock Origin уже внутри, вместе со списком мошеннических сайтов.</p></div>
+    <div><h3>Обновляется сам</h3><p>Новая версия ставится, пока браузер закрыт. Открыл снова, и она уже там.</p></div>
+    <div><h3>Пароли под замком</h3><p>Посмотреть сохранённый пароль можно только через PIN, лицо или отпечаток Windows.</p></div>
+    <div><h3>Часы как на айфоне</h3><p>Потяни за уголок, и стеклянные цифры вытянутся вверх. За середину их можно двигать куда угодно.</p></div>
+    <div><h3>Оформление от ИИ</h3><p>Опиши экран словами, и ИИ подберёт цвета, обои и часы. Понравилось? Отправь тему другу.</p></div>
+    <div><h3>Любимые сайты под рукой</h3><p>Клик по значку открывает сайт в новой вкладке. Держи их слева, справа или отдельной строкой под адресом.</p></div>
+    <div><h3>Двенадцать цветов</h3><p>Окно, часы и обои перекрашиваются вместе. Попробовать можно на кружках в шапке сайта.</p></div>
+    <div><h3>Вкладки где удобно</h3><p>Сверху, как все привыкли, или сбоку: слева либо справа.</p></div>
+    <div><h3>Не следит</h3><p>Отчёты о том, как ты пользуешься браузером, никуда не отправляются.</p></div>
+  </section>
+
+  <section class="open">
+    <div>
+      <h2>Код открыт</h2>
+      <p>Исходники Affiqs лежат на GitHub под лицензией GPL-3.0. Можно посмотреть, что внутри, и собрать браузер самому.</p>
+    </div>
+    <a class="git solid" href="https://github.com/Killoden/affiqs">Посмотреть на GitHub</a>
+  </section>
+
+  <section class="setup">
+    <h2>Как поставить</h2>
+    <ol>
+      <li>Скачай и открой файл <b>Affiqs-Setup-x64.exe</b>.</li>
+      <li>Если Windows покажет синее окно, нажми «Подробнее», затем «Выполнить в любом случае». Оно появляется, потому что у файла нет платной подписи.</li>
+    </ol>
+    <div id="macsetup" hidden>
+      <h3>На Mac</h3>
+      <ol>
+        <li>Открой скачанный файл и перетащи Affiqs в папку «Программы».</li>
+        <li>Запусти его. macOS скажет, что не может проверить разработчика: у файла нет платной подписи Apple. Открой «Системные настройки», раздел «Конфиденциальность и безопасность», и внизу нажми «Всё равно открыть».</li>
+        <li>Новые версии для Mac пока нужно скачивать здесь вручную.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="log">
+    <h2>Что нового</h2>
+    <div id="log">
+      <article><h3>1.0.0</h3><p>Первая версия.</p></article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Affiqs — неофициальная сборка открытого браузера <a href="https://github.com/ardia-browser/ardia">Ardia</a>, его авторы к ней не причастны. <a href="https://github.com/Killoden/affiqs/issues">Сообщить о проблеме</a></p>
+  <p class="by">vibe-coded by Killoden</p>
+</footer>
+<script src="glass.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "colorTheme": "lagoon",
+  "settings": {
+    "appearance": "dark", "tabLayout": "top", "sidebarWidth": 232, "addressBar": "sidebar", "compactToolbar": true,
+    "selectedTabGlow": "soft", "selectedTopApp": "ring", "elementOutlines": true, "extendWebsiteColor": true,
+    "pageFrame": 0, "tabCornerRadius": 20, "slidingTabHighlight": true, "pressMotion": "bounce",
+    "commandBarPlacement": "centred", "memorySaver": true, "memorySaverMode": "balanced", "sleepUnusedTabsAfter": "4h",
+    "openLinksInLittleArdia": false, "showTopAppBadges": true, "topAppClick": "newTab", "topAppsPlace": "left", "windowButtons": "native", "glassOpacity": 0.68, "glassShade": 0.12
+  }
+}

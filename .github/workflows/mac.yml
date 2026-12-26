@@ -1,0 +1,37 @@
+# Builds the Mac version from the same patch as the Windows one and adds it to the release.
+name: mac
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version, like 1.0.0", required: true }
+      publish: { description: "Add the files to the release", type: boolean, default: false }
+permissions: { contents: write }
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, name: Apple }
+          - { arch: x86_64, name: Intel }
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upstream source and our changes
+        run: |
+          git clone -q --depth 1 --branch v0.2.53 https://github.com/ardia-browser/ardia src
+          git -C src apply --whitespace=nowarn "$PWD/affiqs.patch"
+          grep -v '^ *//' src/version.env | head -3
+      - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: "Affiqs-Mac-${{ matrix.name }}", path: "out/*.dmg", if-no-files-found: error }
+      - name: Add to the release
+        if: inputs.publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload "v${{ inputs.version }}" out/*.dmg -R "$GITHUB_REPOSITORY" --clobber

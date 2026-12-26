@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Liquid Glass Tab",
+  "version": "2.2.0",
+  "description": "Новая вкладка из жидкого стекла: часы, поиск, док, живые обои, свои картинки, гифки и видео.",
+  "chrome_url_overrides": {
+    "newtab": "index.html"
+  },
+  "permissions": [
+    "search",
+    "favicon",
+    "unlimitedStorage"
+  ],
+  "icons": {
+    "128": "icons/app.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "cross_origin_embedder_policy": {
+    "value": "require-corp"
+  },
+  "cross_origin_opener_policy": {
+    "value": "same-origin"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwLb9ukJn4TLubrsvEkNW67DJxdSuuBb3RGYnhJQHRzOVeqsbUoE5V+JQgDTtruaro6oIBH11eS38ndnfikNNEX+VfzScztF6PsiJELfoaceZtWmOKVTzK7muR4iYrn/01L5CNQJFSzvfLd5R7RMhK2rn/v0SEPPfD9frdtBnIcI3X2gy6LUGPpwl3GRC7AguB9PcJVarZzpjvkKahsPlfFlMcsBNVL2kNFuXQX5iNYMOJrQpX0pY5dKpcDyxP7mNodnqy6kaqs4x+IbiZVx2sQPkIaz83fqzihFz6rbG9VEtRza3/qFJ3kKKXBEFmGsfv6WeprajLTffsurf+O/asQIDAQAB"
+}

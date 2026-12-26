@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="icons/app.png"><title>Новая вкладка</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<main>
+  <p id="date"></p>
+  <time id="clock"></time>
+  <form id="search" role="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+    <input id="q" type="text" placeholder="Поиск или адрес" aria-label="Поиск или адрес" autocomplete="off" spellcheck="false">
+  </form>
+  <nav id="dock" aria-label="Мои сайты"></nav>
+  <div id="frame"><button type="button" data-side="-1" aria-label="Растянуть часы"></button><button type="button" data-side="1" aria-label="Растянуть часы"></button></div>
+  <span id="tip" aria-hidden="true"></span>
+  <button id="look" type="button" aria-label="Настроить экран" title="Настроить экран" aria-expanded="false" aria-controls="panel">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.300"/><circle cx="8.500" cy="17" r="2.300"/></svg>
+  </button>
+  <section id="panel" aria-label="Оформление экрана" hidden>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="back">Фон</button>
+      <button type="button" role="tab" data-tab="clock">Часы</button>
+      <button type="button" role="tab" data-tab="screen">Экран</button>
+      <button type="button" role="tab" data-tab="ai" aria-label="Оформить с ИИ" title="Оформить с ИИ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4c.6 4.300 2.700 6.400 7 7-4.300.6-6.400 2.700-7 7-.6-4.300-2.700-6.400-7-7 4.300-.6 6.400-2.700 7-7ZM18.500 15.500c.3 1.900 1.100 2.700 3 3-1.900.3-2.700 1.100-3 3-.3-1.900-1.100-2.700-3-3 1.900-.3 2.700-1.100 3-3Z"/></svg></button>
+    </div>
+    <div id="pages"></div>
+  </section>
+  <div id="drop" aria-hidden="true">Отпусти, и это станет фоном</div>
+  <input id="file" type="file" accept="image/*,video/*" multiple hidden>
+</main>
+<script src="sites.js"></script>
+<script src="glass.js"></script>
+<script src="media.js"></script>
+<script src="main.js"></script>
+</body>
+</html>

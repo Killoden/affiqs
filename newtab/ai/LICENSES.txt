@@ -1,0 +1,4 @@
+ONNX Runtime Web 1.31.1 — MIT License, Copyright (c) Microsoft Corporation. https://github.com/microsoft/onnxruntime
+IS-Net (DIS) general-use weights, fp16 ONNX — published under MIT at https://huggingface.co/imgly/isnet-general-onnx
+Original model: Apache License 2.0, Xuebin Qin et al., https://github.com/xuebinqin/DIS
+The model runs on this computer only. Pictures are never sent anywhere.
