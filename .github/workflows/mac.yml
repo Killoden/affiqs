@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version: { description: "Version, like 1.0.0", required: true }
+      machine: { description: "Machine type; try the other one when the queue is long", type: choice, options: [macos-26-intel, macos-26], default: macos-26-intel }
       publish: { description: "Add the files to the release", type: boolean, default: false }
 permissions: { contents: write }
 jobs:
@@ -14,7 +15,7 @@ jobs:
         include:
           - { arch: arm64, name: Apple }
           - { arch: x86_64, name: Intel }
-    runs-on: macos-26
+    runs-on: ${{ inputs.machine }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
