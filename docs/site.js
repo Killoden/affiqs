@@ -13,24 +13,26 @@
   ];
   const palette = l => ({ Base: hexColor(l[1]), Deep: hexColor(l[2]), Bright: hexColor(l[3]), Glow: hexColor(l[4]) });
   let want = palette(LOOKS[0]); const colors = structuredClone(want);
+  let touched = performance.now(), best = 16.7; // когда последний раз двигали мышь или листали, и самый короткий такт монитора
+  for (const k of ["pointermove", "pointerdown", "scroll", "keydown"]) addEventListener(k, () => { touched = performance.now(); }, { passive: true });
   const mouse = { x: innerWidth / 2, y: innerHeight / 2, on: false, down: false };
 
   // ---------- одна стеклянная сцена: картинка, буквы и капля ----------
   // Считает кадры, только пока её видно. На слабой видеокарте сама снижает чёткость.
   class Stage {
     constructor(canvas, opts) {
-      Object.assign(this, { canvas, glass: null, seen: false, raf: 0, last: 0, tilt: [0, 0], dpr: Math.min(devicePixelRatio || 1, 2), slow: 0, drop: null }, opts);
+      Object.assign(this, { canvas, glass: null, seen: false, raf: 0, last: 0, tilt: [0, 0], dpr: Math.min(devicePixelRatio || 1, 1.5), slow: 0, beat: 8, step: 1, skip: 0, tick: 0, drop: null }, opts);
       this.shapes = new Float32Array(SHAPES * 4).fill(-9999); this.radii = new Float32Array(SHAPES).fill(1); this.clock = new Float32Array(4);
       for (let i = 0; i < SHAPES; i++) this.shapes[i * 4 + 2] = this.shapes[i * 4 + 3] = 1;
       canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); this.glass = null; this.show(false); });
       canvas.addEventListener("webglcontextrestored", () => this.start());
       new ResizeObserver(() => this.layout()).observe(canvas);
-      new IntersectionObserver(e => { this.seen = e.at(-1).isIntersecting; if (this.seen && !this.glass && !this.failed) this.start(); this.last = 0; this.wake(); }, { rootMargin: "120px" }).observe(canvas);
-      document.addEventListener("visibilitychange", () => { this.last = 0; this.wake(); });
+      new IntersectionObserver(e => { this.seen = e.at(-1).isIntersecting; if (this.seen && !this.glass && !this.failed) this.start(); this.last = this.tick = 0; this.wake(); }, { rootMargin: "60px" }).observe(canvas);
+      document.addEventListener("visibilitychange", () => { this.last = this.tick = 0; this.wake(); });
     }
     async start() {
       if (this.busy) return; this.busy = true;
-      try { await this.prepare?.(); const g = new Glass(this.canvas); this.setup(g); this.glass = g; this.layout(); this.show(true); this.wake(); }
+      try { await this.prepare?.(); const g = await Glass.create(this.canvas, this.scene); this.setup(g); this.glass = g; this.layout(); this.show(true); this.wake(); }
       catch (e) { this.failed = true; this.glass = null; this.show(false); console.warn(e); }
       this.busy = false;
     }
@@ -38,7 +40,7 @@
       const w = Math.min(this.w, size * 3.9), h = size * 1.5, key = [text, w, size, this.dpr].join();
       this.clock.set([x, y, w / 2, h / 2]);
       if (key === this.made) return; this.made = key;
-      const f = textField(text, w, h, `700 ${size}px Inter, "Segoe UI", sans-serif`, Math.min(1.25, this.dpr), spacing);
+      const f = textField(text, w, h, `700 ${size}px Inter, "Segoe UI", sans-serif`, 1, spacing);
       this.glass.setDigits(0, f.data, f.w, f.h);
     }
     pill(slot, el, box) { const r = el.getBoundingClientRect(), i = slot * 4; this.shapes[i] = r.left - box.left + r.width / 2; this.shapes[i + 1] = r.top - box.top + r.height / 2; this.shapes[i + 2] = r.width / 2; this.shapes[i + 3] = r.height / 2; this.radii[slot] = r.height / 2; }
@@ -68,11 +70,23 @@
     }
     frame(now) {
       this.raf = 0; if (!this.glass) return;
-      const gap = this.last ? now - this.last : 16;
-      if (gap < 15 && this.last) return this.wake(); // больше 60 кадров не нужно
-      this.last = now; const dt = still.matches ? 0 : Math.min(.05, gap / 1000);
-      this.slow = clamp(this.slow + (gap > 24 && gap < 200 ? 1 : -.5), 0, 40);
-      if (this.slow >= 40 && this.dpr > .6) { this.dpr = Math.max(.6, this.dpr * .72); this.slow = 0; this.layout(); }
+      // Идём в такт монитору: 60, 144 или 165 Гц. Реже рисуем только через целое число тактов,
+      // иначе движение дёргается. Когда никто ничего не трогает, хватает примерно 60 кадров.
+      const beat = this.tick ? now - this.tick : this.beat; this.tick = now;
+      if (beat > 2 && beat < 40) this.beat += (Math.min(beat, this.beat * 1.5) - this.beat) * .08;
+      const calm = now - touched > 2500 ? Math.max(1, Math.round(15 / this.beat)) : 1;
+      if (++this.skip < Math.max(this.step, calm)) return this.wake();
+      const due = this.skip * best; this.skip = 0;
+      const gap = this.last ? now - this.last : 16; this.last = now;
+      const dt = still.matches ? 0 : Math.min(.05, gap / 1000);
+      if (beat > 2) best = Math.min(best * 1.0005, Math.max(4, beat));
+      this.slow = clamp(this.slow + (gap > due * 1.6 && gap < 200 ? 1 : -.4), 0, 30);
+      if (this.slow >= 30) { // видеокарта не успевает: сначала чуть мягче картинка, потом каждый второй такт
+        this.slow = 0;
+        if (this.dpr > .75) { this.dpr = Math.max(.75, this.dpr * .75); this.layout(); }
+        else if (best * this.step < 15) this.step++;
+        else if (this.dpr > .5) { this.dpr = .5; this.layout(); }
+      }
       this.draw(dt, this.canvas.getBoundingClientRect());
       if (!still.matches) this.wake();
     }
@@ -82,15 +96,16 @@
   // ---------- шапка ----------
   let time = 40, born = 0, scrolled = scrollY, rush = 0;
   const hero = new Stage($("gl"), {
+    scene: "folds",
     prepare: () => document.fonts.load("700 100px Inter", "Affiqs").catch(() => { }),
     setup(g) { this.made = ""; born = 0; g.setScene("folds"); },
     show: on => root.classList.toggle("on", on),
     look(dt, box, now) {
       const n = $("name").getBoundingClientRect(), size = parseFloat(getComputedStyle($("name")).fontSize), cx = n.left - box.left + n.width / 2, cy = n.top - box.top + n.height / 2;
       this.write("Affiqs", size, cx, cy, "-0.045em");
-      this.pill(0, $("get"), box); this.pill(3, $("git"), box); if (!$("mac").hidden) this.pill(2, $("mac"), box);
+      this.pill(0, $("get"), box); this.pill(3, $("git"), box); this.pill(2, $("mac"), box);
       const pull = scrollY - scrolled; scrolled = scrollY;
-      rush += (clamp(pull / 40, -3, 3) - rush) * .12; time += dt * (1 + Math.abs(rush) * 5); // от прокрутки волны разгоняются
+      if (dt) rush += (clamp(pull / dt / 2400, -3, 3) - rush) * (1 - Math.exp(-dt * 7.5)); time += dt * (1 + Math.abs(rush) * 5); // от прокрутки волны разгоняются
       for (const k in want) for (let i = 0; i < 3; i++) colors[k][i] += (want[k][i] - colors[k][i]) * (dt ? Math.min(1, dt * 5) : 1);
       if (dt) this.follow(dt, box, now, [cx, cy + size * .1, size * 1.35, size * .55]);
       born = dt ? Math.min(1, born + dt / 1.3) : 1; // буквы вырастают из капель
@@ -120,15 +135,19 @@
     }
   });
 
+  // Космонавта готовим заранее, пока страница свободна, чтобы прокрутка на нём не спотыкалась.
+  (window.requestIdleCallback || (f => setTimeout(f, 1200)))(() => setTimeout(() => { if (!space.glass && !space.failed) space.start(); }, 900));
+
   // ---------- окно браузера выпрямляется, пока листаешь, и слушается курсора ----------
-  const shot = $("shot"), pose = { rx: 0, ry: 0, s: 1 }; let shotRaf = 0, hover = [0, 0];
-  function moveShot() {
+  const shot = $("shot"), pose = { rx: 0, ry: 0, s: 1 }; let shotRaf = 0, shotAt = 0, hover = [0, 0];
+  function moveShot(now) {
     shotRaf = 0; if (still.matches) return;
+    const part = 1 - Math.exp(-Math.min(50, shotAt ? now - shotAt : 8) / 110); shotAt = now;
     const r = shot.getBoundingClientRect(), p = ease((innerHeight - r.top) / (innerHeight * .85));
     const to = { rx: (1 - p) * 34 - hover[1] * 7, ry: hover[0] * 9, s: .9 + .1 * p }; let gap = 0;
-    for (const k in to) { const d = to[k] - pose[k]; gap = Math.max(gap, Math.abs(d)); pose[k] += d * .14; }
+    for (const k in to) { const d = to[k] - pose[k]; gap = Math.max(gap, Math.abs(d)); pose[k] += d * part; }
     shot.style.setProperty("--rx", pose.rx.toFixed(3) + "deg"); shot.style.setProperty("--ry", pose.ry.toFixed(3) + "deg"); shot.style.setProperty("--s", pose.s.toFixed(4));
-    if (gap > .002) shotRaf = requestAnimationFrame(moveShot);
+    if (gap > .002) shotRaf = requestAnimationFrame(moveShot); else shotAt = 0;
   }
   const stirShot = () => { shotRaf ||= requestAnimationFrame(moveShot); };
   shot.addEventListener("pointermove", e => { if (e.pointerType === "touch") return; const r = shot.getBoundingClientRect(); hover = [(e.clientX - r.left) / r.width - .5, (e.clientY - r.top) / r.height - .5]; stirShot(); });
@@ -136,8 +155,17 @@
   addEventListener("scroll", stirShot, { passive: true }); addEventListener("resize", stirShot); stirShot();
 
   // ---------- свет под курсором на карточках ----------
-  $("facts").addEventListener("pointermove", e => { for (const c of $("facts").children) { const r = c.getBoundingClientRect(); c.style.setProperty("--x", e.clientX - r.left + "px"); c.style.setProperty("--y", e.clientY - r.top + "px"); } });
-  $("facts").addEventListener("pointerleave", () => { for (const c of $("facts").children) c.style.removeProperty("--x"); });
+  const cards = [...$("facts").children]; let glow = null, glowRaf = 0;
+  function moveGlow() { // сначала меряем все карточки, потом красим только те, куда достаёт свет
+    glowRaf = 0; const at = glow, rects = at && cards.map(c => c.getBoundingClientRect());
+    cards.forEach((c, i) => {
+      const r = rects?.[i], near = r && at[0] > r.left - 420 && at[0] < r.right + 420 && at[1] > r.top - 420 && at[1] < r.bottom + 420;
+      if (near) { c.style.setProperty("--x", at[0] - r.left + "px"); c.style.setProperty("--y", at[1] - r.top + "px"); c.lit = true; }
+      else if (c.lit) { c.style.removeProperty("--x"); c.style.removeProperty("--y"); c.lit = false; }
+    });
+  }
+  $("facts").addEventListener("pointermove", e => { if (e.pointerType === "touch") return; glow = [e.clientX, e.clientY]; glowRaf ||= requestAnimationFrame(moveGlow); }, { passive: true });
+  $("facts").addEventListener("pointerleave", () => { glow = null; glowRaf ||= requestAnimationFrame(moveGlow); });
 
   addEventListener("pointermove", e => { if (e.pointerType !== "touch") { mouse.x = e.clientX; mouse.y = e.clientY; mouse.on = true; } }, { passive: true });
   addEventListener("pointerdown", () => { mouse.down = true; }); for (const k of ["pointerup", "pointercancel", "blur"]) addEventListener(k, () => { mouse.down = false; });
@@ -162,7 +190,11 @@
   fetch("https://api.github.com/repos/Killoden/affiqs/releases?per_page=10").then(r => r.ok ? r.json() : []).then(list => {
     list = list.filter(r => !r.draft && !r.prerelease); if (!list.length) return;
     const file = list[0].assets.find(a => a.name === "Affiqs-Setup-x64.exe");
-    if (list[0].assets.some(a => a.name === "Affiqs-Mac-Apple.dmg")) for (const id of ["mac", "macnote", "macsetup"]) $(id).hidden = false;
+    if (list[0].assets.some(a => a.name === "Affiqs-Mac-Apple.dmg")) {
+      const m = $("mac"); m.href = "https://github.com/Killoden/affiqs/releases/latest/download/Affiqs-Mac-Apple.dmg";
+      m.textContent = "Скачать для Mac"; m.classList.remove("soon"); m.removeAttribute("aria-disabled");
+      for (const id of ["macnote", "macsetup"]) $(id).hidden = false;
+    }
     if (file) $("size").textContent = `, ${Math.round(file.size / 1048576)} МБ`;
     $("log").replaceChildren(...list.map(r => {
       const a = document.createElement("article"), h = document.createElement("h3"), t = document.createElement("time"), p = document.createElement("p");

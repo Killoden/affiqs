@@ -157,6 +157,9 @@ vec3 glass(vec2 p,float d,vec2 n,float bezel,float power,float frost,float fill,
 void main(){
   vec2 p=vec2(v.x,1.-v.y)*uRes;
   vec3 col=bg(p);
+  float r=fract(sin(dot(gl_FragCoord.xy+uSeed,vec2(12.9898,78.233)))*43758.5453);
+  // Вдали от стекла считать нечего: так большая часть экрана почти бесплатна.
+  if(box(p,uClock,0.)>95.&&drops(p)>95.&&ui(p)>95.){ o=vec4(col+(r-.5)/200.,1.); return; }
   float px=uRes.y/float(textureSize(uBg,0).y)*0.+.75;
   // цифры часов
   float dc=digits(p), front=uDepth*texture(uBg,v).a;
@@ -202,13 +205,20 @@ void main(){
     vec3 g=glass(p,d,n,24.,46.,uFrost,.075,1.35);
     col=mix(col,g,smoothstep(px,-px,d));
   }
-  float r=fract(sin(dot(gl_FragCoord.xy+uSeed,vec2(12.9898,78.233)))*43758.5453);
   o=vec4(col+(r-.5)/200.,1.);
 }`;
 
   const hex = h => [1, 3, 5].map(i => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 1));
 
   class Glass {
+    // Шейдеры собираются в фоне: страница при этом не замирает.
+    static async create(canvas, scene) {
+      const g = new Glass(canvas), ext = g.gl.getExtension("KHR_parallel_shader_compile");
+      if (scene) g.scenes[scene] = g.program(SCENES[scene]);
+      const all = [...Object.values(g.prog), ...Object.values(g.scenes)];
+      if (ext) while (!all.every(x => g.gl.getProgramParameter(x.p, ext.COMPLETION_STATUS_KHR))) await new Promise(r => setTimeout(r, 12));
+      all.forEach(x => g.check(x)); return g;
+    }
     constructor(canvas) {
       const gl = this.gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
       if (!gl) throw new Error("no webgl2");
@@ -225,24 +235,27 @@ void main(){
       this.photo = null; this.scene = "folds"; this.soft = 0;
       this.masks = [this.texture(), this.texture()]; this.cut = false; this.mix = 0;
     }
-    sceneProgram(id) { return this.scenes[id] ||= this.program(SCENES[id] || SCENES.folds); }
+    sceneProgram(id) { return this.scenes[id] ||= this.check(this.program(SCENES[id] || SCENES.folds)); }
     program(frag) {
       const gl = this.gl, p = gl.createProgram();
       for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag]]) {
         const s = gl.createShader(type);
         gl.shaderSource(s, src); gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
         gl.attachShader(p, s);
       }
       gl.bindAttribLocation(p, 0, "a");
       gl.linkProgram(p);
+      return { p, u: null };
+    }
+    check(x) {
+      const gl = this.gl, p = x.p;
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
       const u = {};
       for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
         const n = gl.getActiveUniform(p, i).name;
         u[n.replace("[0]", "")] = gl.getUniformLocation(p, n);
       }
-      return { p, u };
+      x.u = u; return x;
     }
     texture() {
       const gl = this.gl, t = gl.createTexture();

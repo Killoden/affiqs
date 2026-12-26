@@ -1,8 +1,9 @@
 @font-face { font-family: Inter; src: url(inter-cyrillic.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
 @font-face { font-family: Inter; src: url(inter-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@property --deep { syntax: "<color>"; inherits: true; initial-value: rgb(5 21 43); }
 :root { --deep: rgb(5 21 43); --glow: rgb(140 214 240); --wrap: min(1120px, 100vw - 40px); }
 * { box-sizing: border-box; margin: 0; }
-html { color-scheme: dark; scrollbar-color: #ffffff45 transparent; background: var(--deep); transition: background .5s; scroll-behavior: smooth; }
+html { color-scheme: dark; scrollbar-color: #ffffff45 transparent; background: var(--deep); transition: --deep .5s; scroll-behavior: smooth; }
 body { color: #fff; font: 450 18px/1.55 Inter, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 a { color: inherit; text-underline-offset: 3px; text-decoration-color: #ffffff66; }
 a:hover { text-decoration-color: currentColor; }
@@ -12,9 +13,10 @@ h3 { font-size: 20px; line-height: 1.3; letter-spacing: -.015em; font-weight: 65
 section p, li { color: #ffffffc4; text-wrap: pretty; }
 
 header { position: relative; height: max(560px, 86svh); }
-#gl { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .8s; -webkit-mask: linear-gradient(#000 62%, transparent); mask: linear-gradient(#000 62%, transparent); }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .8s; }
+header::after { content: ""; position: absolute; inset: 62% 0 -1px; background: linear-gradient(transparent, var(--deep)); pointer-events: none; }
 .on #gl { opacity: 1; }
-.hero { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 20px 70px; }
+.hero { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 20px 70px; }
 h1 { font-size: clamp(88px, 17.5vw, 250px); line-height: 1.1; font-weight: 700; letter-spacing: -.045em; }
 .on h1 { color: transparent; }
 .lead { margin-top: clamp(12px, 1.6vw, 24px); font-size: clamp(20px, 2.4vw, 28px); font-weight: 600; letter-spacing: -.02em; line-height: 1.25; text-shadow: 0 1px 18px #0008; }
@@ -32,6 +34,7 @@ h1 { font-size: clamp(88px, 17.5vw, 250px); line-height: 1.1; font-weight: 700; 
 .small a { color: #fff; }
 .get:hover { transform: scale(1.04); }
 .get:active { transform: scale(.97); }
+.get.soon { width: 180px; color: #ffffffa8; pointer-events: none; }
 .get:focus-visible { border-radius: 99px; }
 .small { font-size: 15px; color: #ffffffd0; text-shadow: 0 1px 12px #000a; }
 
