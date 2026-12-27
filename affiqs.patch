@@ -54498,10 +54498,24 @@ index 62b712a..a1fc05a 100644
              self.backend(),
              state.windows.len(),
 diff --git a/crates/ardia-app/src/menu_bridge/commands.rs b/crates/ardia-app/src/menu_bridge/commands.rs
-index 2dfc2e7..0fd0c74 100644
+index 2dfc2e7..dda82b7 100644
 --- a/crates/ardia-app/src/menu_bridge/commands.rs
 +++ b/crates/ardia-app/src/menu_bridge/commands.rs
-@@ -125,7 +125,7 @@ impl AppCoordinator {
+@@ -23,6 +23,13 @@ struct CommandTarget<'a> {
+ 
+ impl AppCoordinator {
+     fn menu_action(&self, action: Action) -> Result<CommandOutcome, String> {
++        let shortcuts = ardia_state::pin_share::pin_as_shortcut(&self.store().snapshot(), &action);
++        if let Some(shortcuts) = shortcuts {
++            for shortcut in shortcuts {
++                self.dispatch_action(shortcut).map_err(|e| e.to_string())?;
++            }
++            return Ok(CommandOutcome::Ran);
++        }
+         self.dispatch_action(action)
+             .map(|_| CommandOutcome::Ran)
+             .map_err(|e| e.to_string())
+@@ -125,7 +132,7 @@ impl AppCoordinator {
              BridgeCommand::About => self.show_about(),
              BridgeCommand::RestartArdia => {
                  if self.bridge.lock().relaunch.is_none() {
@@ -59238,6 +59252,103 @@ index 3ec783b..dac14ed 100644
      summary: "The first release: a calm, fast browser that keeps your tabs, your pages and your focus in one place.",
      items: &[
          item(
+diff --git a/crates/ardia-state/src/pin_share.rs b/crates/ardia-state/src/pin_share.rs
+index b1edaae..83f28af 100644
+--- a/crates/ardia-state/src/pin_share.rs
++++ b/crates/ardia-state/src/pin_share.rs
+@@ -1,10 +1,13 @@
+ use std::collections::HashSet;
+ use std::sync::Arc;
+ 
++use crate::actions::{Action, NewTab};
+ use crate::ids::{ProfileId, TabId, WindowId};
+ use crate::model::{PageKind, TabPage, TabPin};
++use crate::settings::TopAppClick;
+ use crate::state::{BrowserState, TabMap};
+ use crate::tabs::Tab;
++use crate::tabs::pins::pin_address;
+ use crate::windows::{BrowserWindow, WindowKind};
+ 
+ pub fn holder_of_page(tab: Option<&Tab>) -> Option<&TabId> {
+@@ -58,6 +61,78 @@ pub fn is_top_app(tab: &Tab) -> bool {
+     tab.pin.as_ref().is_some_and(TabPin::is_tile)
+ }
+ 
++/// With pinned sites kept as shortcuts, pinning an ordinary tab adds a sleeping pin for its address
++/// and leaves the tab where it is. `None` for every other action.
++pub fn pin_as_shortcut(s: &BrowserState, action: &Action) -> Option<Vec<Action>> {
++    let (tabs, pin) = match action {
++        Action::SetPin {
++            tab,
++            pin: Some(pin),
++        } => (std::slice::from_ref(tab), pin),
++        Action::PinTabs {
++            tabs,
++            pin: Some(pin),
++        } => (tabs.as_slice(), pin),
++        _ => return None,
++    };
++    let pin = if pin.is_tile() {
++        pin.clone()
++    } else {
++        TabPin::TILE
++    };
++    let mut fresh: Vec<Action> = Vec::new();
++    for id in tabs {
++        fresh.extend(shortcut_for(s, id, pin.clone(), None)?);
++    }
++    Some(fresh)
++}
++
++/// The action that adds the shortcut, or nothing when that site is pinned already.
++pub fn shortcut_for(
++    s: &BrowserState,
++    id: &TabId,
++    pin: TabPin,
++    index: Option<usize>,
++) -> Option<Option<Action>> {
++    let tab = s.tab(id.as_str())?;
++    if s.settings.top_app_click != TopAppClick::NewTab
++        || tab.pin.is_some()
++        || tab.profile_id.is_incognito()
++        || s.in_pinned_container(id.as_str())
++        || !is_regular(s.windows.get(&tab.window_id))
++    {
++        return None;
++    }
++    let mut snapshot = tab.snapshot();
++    let home = pin_address(&snapshot.url)?;
++    let known = s.tabs.values().any(|t| {
++        is_top_app(t)
++            && t.window_id == tab.window_id
++            && t.profile_id == tab.profile_id
++            && t.pin_home() == home
++    });
++    if known {
++        return Some(None);
++    }
++    snapshot.muted = false;
++    snapshot.pin = None;
++    snapshot.pinned_url = None;
++    Some(Some(Action::NewTab {
++        window: tab.window_id.clone(),
++        tab: NewTab {
++            url: Some(home.clone()),
++            pinned_url: Some(home),
++            profile: Some(tab.profile_id.clone()),
++            container: tab.container_id.clone(),
++            background: true,
++            pin: Some(pin),
++            index,
++            snapshot: Some(Box::new(snapshot)),
++            ..NewTab::default()
++        },
++    }))
++}
++
+ fn sharing_data_of<'a>(s: &'a BrowserState, profile: &ProfileId) -> Option<&'a str> {
+     let p = s.profiles.get(profile)?;
+     p.share_top_apps
 diff --git a/crates/ardia-state/src/platform_copy.rs b/crates/ardia-state/src/platform_copy.rs
 index 442db46..60dcd66 100644
 --- a/crates/ardia-state/src/platform_copy.rs
@@ -78495,23 +78606,37 @@ index 632231e..b634bfa 100644
          tab,
          c.favicon(tab),
 diff --git a/crates/ardia-ui/src/sidebar/tab_row.rs b/crates/ardia-ui/src/sidebar/tab_row.rs
-index fc33e37..950fcef 100644
+index fc33e37..64f57d4 100644
 --- a/crates/ardia-ui/src/sidebar/tab_row.rs
 +++ b/crates/ardia-ui/src/sidebar/tab_row.rs
-@@ -197,6 +197,13 @@ pub(crate) fn shows_another_split(c: &Chrome, tab: &TabId) -> bool {
+@@ -197,6 +197,14 @@ pub(crate) fn shows_another_split(c: &Chrome, tab: &TabId) -> bool {
          .is_some_and(|split| !split.contains(tab.as_str()))
  }
  
 +/// Whether a click on this pin opens a tab of its own, which waits for the release so a drag can start.
 +pub(crate) fn opens_beside_pin(state: &ardia_state::BrowserState, tab: &Tab) -> bool {
 +    state.settings.top_app_click == ardia_state::settings::TopAppClick::NewTab
-+        && ardia_state::pin_share::is_top_app(tab)
++        && (ardia_state::pin_share::is_top_app(tab)
++            || (tab.is_pinned() && state.split_of(tab.id.as_str()).is_none()))
 +        && !tab.pin_home().is_empty()
 +}
 +
  pub(crate) fn plain_press(event: &MouseDownEvent, clicks: usize) -> bool {
      let m = event.modifiers;
      clicks < 2 && !m.platform && !m.control && !m.shift && !m.alt
+@@ -1076,8 +1084,10 @@ pub fn tab_row(c: &Chrome, tab: &Arc<Tab>, depth: usize) -> AnyElement {
+         .flex()
+         .items_center()
+         .gap(px(TITLE_GAP));
+-    let defer_pick =
+-        c.layout.peek.is_some() || holds_selection(c, &tab.id) || shows_another_split(c, &tab.id);
++    let defer_pick = c.layout.peek.is_some()
++        || holds_selection(c, &tab.id)
++        || shows_another_split(c, &tab.id)
++        || opens_beside_pin(c.state, tab);
+     let mut fill = row_look::row_fill(c, active, selected);
+     if active
+         && crate::sidebar::active_indicator::vertical_gliding_to(
 diff --git a/crates/ardia-ui/src/sidebar/tab_strip.rs b/crates/ardia-ui/src/sidebar/tab_strip.rs
 index 2d7d1f4..a6d1bb9 100644
 --- a/crates/ardia-ui/src/sidebar/tab_strip.rs
@@ -79287,7 +79412,7 @@ index c4266d0..14f0dc4 100644
      browser.act(cx, ardia_state::Action::FocusWindow { window: little });
      browser.set_popover(cx, Some(Popover::Downloads));
 diff --git a/crates/ardia-ui/src/tests/pinned_close.rs b/crates/ardia-ui/src/tests/pinned_close.rs
-index 8f90795..e0960e1 100644
+index 8f90795..60d7cf1 100644
 --- a/crates/ardia-ui/src/tests/pinned_close.rs
 +++ b/crates/ardia-ui/src/tests/pinned_close.rs
 @@ -368,24 +368,42 @@ fn middle_click(browser: &Browser, cx: &mut TestAppContext, tab: &TabId) {
@@ -79346,7 +79471,7 @@ index 8f90795..e0960e1 100644
  }
  
  #[gpui::test]
-@@ -400,3 +418,124 @@ fn close_tab_on_selected_top_apps_closes_the_idle_pages_an_earlier_window_holds(
+@@ -400,3 +418,204 @@ fn close_tab_on_selected_top_apps_closes_the_idle_pages_an_earlier_window_holds(
          assert!(!runs(&browser, page));
      }
  }
@@ -79470,6 +79595,86 @@ index 8f90795..e0960e1 100644
 +            "{place}: no extra tab"
 +        );
 +    }
++}
++
++fn pinned_sites(browser: &Browser) -> Vec<(String, bool)> {
++    let state = browser.state();
++    state
++        .view_tabs(browser.window.as_str(), None)
++        .iter()
++        .filter(|tab| tab.is_pinned())
++        .map(|tab| (tab.url.clone(), tab.page.has_page()))
++        .collect()
++}
++
++#[gpui::test]
++fn pinning_a_tab_adds_a_shortcut_and_leaves_the_tab(cx: &mut TestAppContext) {
++    use ardia_state::Action;
++    let row = |tab: &TabId| {
++        crate::msg::Msg::Store(Action::SetPin {
++            tab: tab.clone(),
++            pin: Some(TabPin::Row),
++        })
++    };
++    let dragged = |tab: &TabId| crate::msg::Msg::DropTab {
++        tab: tab.clone(),
++        before: None,
++        group: None,
++        pin: Some(true),
++    };
++    for pin in [row as fn(&TabId) -> crate::msg::Msg, dragged] {
++        let browser = Browser::open(cx);
++        browser.patch(
++            cx,
++            ardia_state::settings::SettingsPatch::new().set("topAppClick", "newTab"),
++        );
++        let page = browser.new_tab(cx, "https://git.example/");
++        let before = loose_tabs(&browser);
++        for _ in 0..2 {
++            send(&browser, cx, pin(&page));
++            assert_eq!(loose_tabs(&browser), before, "every tab stays");
++            assert_eq!(browser.active(), page, "the tab stays in front");
++            assert_eq!(
++                pinned_sites(&browser),
++                [("https://git.example/".to_owned(), false)],
++                "one sleeping shortcut"
++            );
++        }
++        let state = browser.state();
++        let shortcut = state
++            .tabs
++            .values()
++            .find(|tab| tab.is_pinned())
++            .expect("the shortcut");
++        assert!(shortcut.pin.as_ref().is_some_and(TabPin::is_tile));
++        browser.click(cx, super::support::tab_selector("tile", &shortcut.id));
++        cx.run_until_parked();
++        assert_eq!(loose_tabs(&browser).len(), before.len() + 1);
++        assert_ne!(browser.active(), page, "the new tab comes to the front");
++    }
++}
++
++#[gpui::test]
++fn a_tab_pinned_the_old_way_opens_a_new_tab_too(cx: &mut TestAppContext) {
++    let browser = Browser::open(cx);
++    let old = browser.new_tab(cx, "https://git.example/");
++    browser.set_pin(cx, &old, Some(TabPin::Row));
++    browser.patch(
++        cx,
++        ardia_state::settings::SettingsPatch::new().set("topAppClick", "newTab"),
++    );
++    let before = loose_tabs(&browser).len();
++    send(
++        &browser,
++        cx,
++        crate::msg::Msg::PickTab {
++            tab: old.clone(),
++            toggle: false,
++            range: false,
++        },
++    );
++    assert_eq!(loose_tabs(&browser).len(), before + 1);
++    assert_ne!(browser.active(), old);
 +}
 diff --git a/crates/ardia-ui/src/tests/settings_destinations.rs b/crates/ardia-ui/src/tests/settings_destinations.rs
 index e7426f0..7414e10 100644
@@ -80157,10 +80362,46 @@ index ceaf489..c43ae7a 100644
          };
          assert!((inactive.grain_opacity() - 0.3).abs() < 1e-6);
 diff --git a/crates/ardia-ui/src/window/browser_window.rs b/crates/ardia-ui/src/window/browser_window.rs
-index cc41086..5c87fac 100644
+index cc41086..edd27a4 100644
 --- a/crates/ardia-ui/src/window/browser_window.rs
 +++ b/crates/ardia-ui/src/window/browser_window.rs
-@@ -1603,7 +1603,16 @@ impl BrowserWindowView {
+@@ -8,8 +8,9 @@ pub(super) use super::card_change::{shown_page_ids_in, shown_pages_unchanged};
+ use crate::scale::px;
+ use crate::sidebar::motion_clock;
+ use crate::window::place_at::PlaceAt;
+-use ardia_state::model::{EffectiveLayout, SidebarSide};
++use ardia_state::model::{EffectiveLayout, SidebarSide, TabPin};
+ use ardia_state::omnibox::url::resolve_input;
++use ardia_state::pin_share::{pin_as_shortcut, shortcut_for};
+ use ardia_state::tabs::{FindState, Tab};
+ use ardia_state::windows::{CommandBarPlacementState, CommandBarState, NewTabTarget, Popover};
+ use ardia_state::{
+@@ -836,6 +837,13 @@ impl BrowserWindowView {
+         if self.peek_motion_takes(&action, cx) {
+             return;
+         }
++        if let Some(shortcuts) = pin_as_shortcut(&self.state, &action) {
++            for shortcut in shortcuts {
++                self.host.dispatch(shortcut);
++            }
++            self.on_store(Topics::ALL, window, cx);
++            return;
++        }
+         self.commit_rename_before_profile_switch(&action, window, cx);
+         note_nested_grouping(&self.state, &action);
+         self.host.dispatch(action);
+@@ -1538,6 +1546,10 @@ impl BrowserWindowView {
+                 }
+                 *pressed
+             }
++            Msg::Store(action) => match pin_as_shortcut(&self.state, &action) {
++                Some(shortcuts) => Msg::Stores(shortcuts),
++                None => Msg::Store(action),
++            },
+             other => other,
+         };
+         if let Msg::Store(action) = &msg
+@@ -1603,7 +1615,16 @@ impl BrowserWindowView {
              }
              Msg::MiddleReleaseTab { tab, direct_close } => {
                  if self.ui.middle_tab.take().as_ref() == Some(&tab) {
@@ -80178,7 +80419,7 @@ index cc41086..5c87fac 100644
                          self.handle(Msg::CloseTab(tab), window, cx);
                      } else {
                          self.handle(Msg::PressTabClose(tab), window, cx);
-@@ -1879,6 +1888,24 @@ impl BrowserWindowView {
+@@ -1879,6 +1900,24 @@ impl BrowserWindowView {
              return;
          };
          self.ui.menu = None;
@@ -80203,7 +80444,7 @@ index cc41086..5c87fac 100644
          if toggle || range {
              let mut selection = browser.chrome.selection.clone();
              if selection.is_empty()
-@@ -4327,6 +4354,20 @@ impl BrowserWindowView {
+@@ -4327,6 +4366,20 @@ impl BrowserWindowView {
          (inset <= 0.0, inset > 0.0)
      }
  
@@ -80224,7 +80465,7 @@ index cc41086..5c87fac 100644
      fn compute_layout(
          &mut self,
          window: &Window,
-@@ -4359,6 +4400,7 @@ impl BrowserWindowView {
+@@ -4359,6 +4412,7 @@ impl BrowserWindowView {
                  compact: self.state.settings.compact_toolbar,
                  full_screen: self.window_full_screen(window),
                  titled_by_desktop: crate::window::caption_buttons::titled_by_desktop(window),
@@ -80232,7 +80473,7 @@ index cc41086..5c87fac 100644
                  page_full_screen: self.full_screen_page().is_some(),
                  has_sidebar: if layout == EffectiveLayout::TopStrip {
                      self.state
-@@ -5321,7 +5363,7 @@ impl BrowserWindowView {
+@@ -5321,7 +5375,7 @@ impl BrowserWindowView {
          let title = self
              .active_tab()
              .map(|tab| tab.display_title())
@@ -80241,7 +80482,7 @@ index cc41086..5c87fac 100644
          if title != self.title {
              window.set_window_title(&title);
              self.title = title;
-@@ -6312,6 +6354,7 @@ impl BrowserWindowView {
+@@ -6312,6 +6366,7 @@ impl BrowserWindowView {
          } else {
              Vec::new()
          };
@@ -80249,7 +80490,7 @@ index cc41086..5c87fac 100644
          let root = div().id("browser-window");
          let body = crate::sidebar::drag::track_cross_window(root, &chrome)
              .key_context(
-@@ -6391,6 +6434,7 @@ impl BrowserWindowView {
+@@ -6391,6 +6446,7 @@ impl BrowserWindowView {
              .children(crate::sidebar::header::frame_drag_strips(
                  crate::window::layout::frame_drag_rects(&layout, window_full, page_full),
              ))
@@ -80257,7 +80498,24 @@ index cc41086..5c87fac 100644
              .child(chrome_root)
              .when(!crate::window::viewports::idle(self.gpui_window), |this| {
                  this.child(crate::window::viewports::sweep())
-@@ -6812,3 +6856,17 @@ pub(crate) fn drop_tab_actions(
+@@ -6726,6 +6782,16 @@ pub(crate) fn drop_tab_actions(
+     let Some(moving) = state.tab(tab.as_str()).cloned() else {
+         return;
+     };
++    if pin == Some(true) {
++        let index = before.as_ref().and_then(|before| {
++            let window = state.window(window_id.as_str())?;
++            window.tab_ids.iter().position(|id| id == before)
++        });
++        if let Some(shortcut) = shortcut_for(state, &tab, TabPin::TILE, index) {
++            shortcut.into_iter().for_each(dispatch);
++            return;
++        }
++    }
+     let target_group = group.or_else(|| {
+         before
+             .as_ref()
+@@ -6812,3 +6878,17 @@ pub(crate) fn drop_tab_actions(
          move_to_before(dispatch);
      }
  }
