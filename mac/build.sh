@@ -34,6 +34,7 @@ for plist in "$contents/Info.plist" "$contents"/Frameworks/*.framework/Versions/
   done
 done
 plutil -replace CFBundleShortVersionString -string "$VERSION" "$contents/Info.plist"
+plutil -replace CFBundleIdentifier -string com.affiqs.browser "$contents/Info.plist"
 
 # no paid Apple signature: signed for this file only, so macOS starts it after "Open anyway"
 codesign --force --deep --sign - "$app"
@@ -45,7 +46,7 @@ lipo -archs "$contents/MacOS/ardia"
 if [[ "$(uname -m)" == "$ARCH" ]]; then
   data="$(mktemp -d)"
   ARDIA_DATA_DIR="$data" "$contents/MacOS/ardia" >start.log 2>&1 & pid=$!
-  sleep 25
+  sleep 45
   if ! kill -0 $pid 2>/dev/null; then echo "it closed by itself:"; tail -40 start.log; exit 1; fi
   screencapture -x screen.png || true
   grep -i "first-look\|new-tab" start.log || true
