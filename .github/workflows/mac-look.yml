@@ -1,38 +1,44 @@
-# Starts an already published Mac version and keeps pictures of it. Nothing is built.
+# Starts an already published Mac version in several ways and keeps pictures of it. Nothing is built.
 name: mac-look
 on:
   workflow_dispatch:
     inputs:
       version: { description: "Version, like 1.0.2", required: true }
+      machines: { description: "JSON list of machines", default: '["macos-26-intel","macos-15-intel","macos-15"]' }
 permissions: { contents: read }
 jobs:
   look:
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { machine: macos-26-intel, name: Intel }
-          - { machine: macos-15, name: Apple }
-          - { machine: macos-14, name: Apple }
-          - { machine: macos-26, name: Apple }
+      matrix: { machine: "${{ fromJSON(inputs.machines) }}" }
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Start it and take pictures
-        env: { VERSION: "${{ inputs.version }}", NAME: "${{ matrix.name }}" }
+        env: { VERSION: "${{ inputs.version }}" }
         run: |
-          mkdir -p shots; sw_vers; uname -m
+          mkdir -p shots; sw_vers; uname -m; system_profiler SPDisplaysDataType | tee shots/graphics.txt
+          [[ "$(uname -m)" == arm64 ]] && NAME=Apple || NAME=Intel
           curl -sSfL -o a.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Affiqs-Mac-$NAME.dmg"
           hdiutil attach -quiet -nobrowse -mountpoint "$PWD/disk" a.dmg
           cp -R disk/Affiqs.app /Applications/; hdiutil detach -quiet disk || true
           codesign --verify --deep --strict /Applications/Affiqs.app && echo "signature is whole"
-          ARDIA_REMOTE_DEBUGGING_PORT=9477 ARDIA_TEST=1 /Applications/Affiqs.app/Contents/MacOS/ardia > shots/start.log 2>&1 & pid=$!
-          for s in 10 20 30 40; do sleep $s; screencapture -x "shots/after-$s.png" || true; done
-          osascript -e 'tell application "System Events" to keystroke "t" using command down' || true
-          sleep 8; screencapture -x shots/new-tab.png || true
-          curl -s -m 5 http://127.0.0.1:9477/json/list > shots/pages.json || true
-          ls ~/Library/Application\ Support | grep -i "affiqs\|ardia" > shots/folder.txt || true
-          if kill -0 $pid; then echo "still running after 110 seconds"; else echo "it closed by itself"; tail -40 shots/start.log; exit 1; fi
+          plutil -extract CFBundleIdentifier raw /Applications/Affiqs.app/Contents/Info.plist
+          exe=/Applications/Affiqs.app/Contents/MacOS/ardia; support="$HOME/Library/Application Support"
+          try() { # name seconds, then the command
+            local name=$1 wait=$2; shift 2; "$@" > "shots/$name.log" 2>&1 & 
+            sleep 15; screencapture -x "shots/$name-early.png" || true
+            sleep "$wait"; screencapture -x "shots/$name.png" || true
+            if pgrep -f "Contents/MacOS/ardia" > /dev/null; then echo "$name: stays open"; else echo "$name: CLOSED BY ITSELF"; fi
+            curl -s -m 5 http://127.0.0.1:9477/json/list > "shots/$name-pages.json" || true
+            pkill -f "Contents/MacOS/ardia" || true; sleep 6; }
+          try plain 45 "$exe"
+          ls "$support" | grep -iE "affiqs|ardia" || true
+          try again 30 "$exe"
+          try test-mode 30 env ARDIA_REMOTE_DEBUGGING_PORT=9477 ARDIA_TEST=1 ARDIA_DATA_DIR="$PWD/data1" "$exe"
+          try own-folder 30 env ARDIA_REMOTE_DEBUGGING_PORT=9477 ARDIA_DATA_DIR="$PWD/data2" "$exe"
+          try finder 40 open -a /Applications/Affiqs.app
+          cp ~/Library/Logs/DiagnosticReports/*ardia* shots/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "look-${{ matrix.machine }}", path: shots }
