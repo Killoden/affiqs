@@ -50591,10 +50591,10 @@ index 05048e7..f3df6fb 100644
          config.startup.onboarding,
 diff --git a/crates/ardia-app/src/bundled_new_tab.rs b/crates/ardia-app/src/bundled_new_tab.rs
 new file mode 100644
-index 0000000..491fff6
+index 0000000..8f9c541
 --- /dev/null
 +++ b/crates/ardia-app/src/bundled_new_tab.rs
-@@ -0,0 +1,91 @@
+@@ -0,0 +1,92 @@
 +//! The New Tab page a packaged build ships in `Resources/Extensions/newtab`. A New Tab extension
 +//! the person installs comes first.
 +
@@ -50619,20 +50619,21 @@ index 0000000..491fff6
 +    })
 +}
 +
++pub(crate) fn is_shipped(ext: &NewTabCandidate) -> bool {
++    ext.new_tab_rank == Some(f64::MAX)
++}
++
 +/// Adds the shipped page to `list`, once the engine has loaded it into `profile`.
 +pub(crate) async fn add_to(
 +    app: &std::sync::Weak<AppCoordinator>,
 +    profile: Option<EngineProfileId>,
 +    list: &mut Vec<NewTabCandidate>,
 +) {
-+    let Some(folder) = std::env::current_exe()
-+        .ok()
-+        .and_then(|exe| {
-+            let folder = exe.parent()?;
-+            // a Mac bundle keeps the executable in Contents/MacOS and resources in Contents/Resources
-+            folder_beside(folder).or_else(|| folder_beside(folder.parent()?))
-+        })
-+    else {
++    let Some(folder) = std::env::current_exe().ok().and_then(|exe| {
++        let folder = exe.parent()?;
++        // a Mac bundle keeps the executable in Contents/MacOS and resources in Contents/Resources
++        folder_beside(folder).or_else(|| folder_beside(folder.parent()?))
++    }) else {
 +        return;
 +    };
 +    let reply = {
@@ -52785,6 +52786,23 @@ index 713b5fc..a7cb5fe 100644
              ),
              ("f3".to_owned(), "no such window".to_owned()),
              ("f4".to_owned(), "that window is closing".to_owned()),
+diff --git a/crates/ardia-app/src/extensions.rs b/crates/ardia-app/src/extensions.rs
+index b64d175..7cf47b9 100644
+--- a/crates/ardia-app/src/extensions.rs
++++ b/crates/ardia-app/src/extensions.rs
+@@ -389,7 +389,11 @@ impl crate::coordinator::Bridge {
+         Some(request)
+     }
+ 
+-    fn advance_extension_load(&mut self, profile: &ProfileId, request: &Arc<()>) -> Option<bool> {
++    pub(crate) fn advance_extension_load(
++        &mut self,
++        profile: &ProfileId,
++        request: &Arc<()>,
++    ) -> Option<bool> {
+         let load = self.extension_loads.get_mut(profile)?;
+         let ExtensionLoadStage::Listing { refresh } = load.stage else {
+             return None;
 diff --git a/crates/ardia-app/src/file_arms/mod.rs b/crates/ardia-app/src/file_arms/mod.rs
 index a4a3af2..d9b2e3b 100644
 --- a/crates/ardia-app/src/file_arms/mod.rs
@@ -54754,7 +54772,7 @@ index ed0612c..325136f 100644
      }
  }
 diff --git a/crates/ardia-app/src/new_tab_pages.rs b/crates/ardia-app/src/new_tab_pages.rs
-index b3e9307..fb28a45 100644
+index b3e9307..964c83f 100644
 --- a/crates/ardia-app/src/new_tab_pages.rs
 +++ b/crates/ardia-app/src/new_tab_pages.rs
 @@ -1,4 +1,4 @@
@@ -54763,17 +54781,18 @@ index b3e9307..fb28a45 100644
  use std::path::{Path, PathBuf};
  use std::sync::Arc;
  use std::sync::atomic::AtomicBool;
-@@ -100,6 +100,9 @@ struct LateHome {
+@@ -100,6 +100,10 @@ struct LateHome {
  pub struct NewTabPages {
      book: NewTabExtensions<LateHome>,
      override_tabs: HashMap<TabId, String>,
 +    adopted: HashSet<ProfileId>,
++    settled: HashSet<TabId>,
 +    failed: HashSet<TabId>,
 +    retried: HashSet<TabId>,
      wait_expiry_due: Option<std::time::Instant>,
      auto_home_cancels: HashMap<TabId, Arc<AtomicBool>>,
  }
-@@ -117,6 +120,62 @@ impl NewTabPages {
+@@ -117,6 +121,105 @@ impl NewTabPages {
          }
      }
  
@@ -54807,6 +54826,49 @@ index b3e9307..fb28a45 100644
 +        tabs
 +    }
 +
++    /// Tabs still on the plain New Tab page when the shipped page is first known. A slow start gives
++    /// up waiting, and a tab restored without an address never asks. Tabs the person has already
++    /// typed in are left alone.
++    pub(crate) fn left_bare(&self, state: &BrowserState, profile: &ProfileId) -> Vec<TabId> {
++        let shipped = self.book.lists().get(profile).is_some_and(|list| {
++            let only_shipped: Vec<_> = list
++                .iter()
++                .filter(|ext| crate::bundled_new_tab::is_shipped(ext))
++                .cloned()
++                .collect();
++            let place = new_tab_place(state, None, Some(profile));
++            let choice = self.book.choice(&state.settings, place.as_ref());
++            choice.url.is_some()
++                && choice.url
++                    == ardia_state::new_tab_extensions::chrome_new_tab_override(&only_shipped)
++        });
++        if !shipped {
++            return Vec::new();
++        }
++        state
++            .tabs
++            .iter()
++            .filter(|(id, tab)| {
++                tab.profile_id == *profile
++                    && shows_bare_new_tab(tab)
++                    && !self.settled.contains(*id)
++                    && state
++                        .window(tab.window_id.as_str())
++                        .is_some_and(|window| !window.chrome.command_bar.open)
++            })
++            .map(|(id, _)| id.clone())
++            .collect()
++    }
++
++    pub(crate) fn has_adopted(&self, profile: &ProfileId) -> bool {
++        self.adopted.contains(profile)
++    }
++
++    /// The person is using the plain page in this tab, so nothing may replace it.
++    pub(crate) fn note_settled(&mut self, tab: &TabId) {
++        self.settled.insert(tab.clone());
++    }
++
 +    /// A restored tab can ask for the shipped page before the engine has it, and is refused.
 +    pub(crate) fn note_load_failed(&mut self, tab: &TabId) {
 +        if !self.retried.contains(tab) {
@@ -54836,16 +54898,17 @@ index b3e9307..fb28a45 100644
      pub(crate) fn note_typed(&mut self, tab: &TabId, input: &str, current: Option<&str>) {
          let typed_home = |url: &str| same_page_address(input, url);
          if self
-@@ -130,6 +189,8 @@ impl NewTabPages {
+@@ -130,6 +233,9 @@ impl NewTabPages {
  
      pub(crate) fn keep_tabs(&mut self, open: impl Fn(&TabId) -> bool) {
          self.override_tabs.retain(|tab, _| open(tab));
 +        self.failed.retain(|tab| open(tab));
++        self.settled.retain(|tab| open(tab));
 +        self.retried.retain(|tab| open(tab));
          self.book.cancel_waiter(|late| !open(&late.origin.tab));
          self.retain_auto_home_cancels(&open);
      }
-@@ -153,6 +214,8 @@ impl NewTabPages {
+@@ -153,6 +259,8 @@ impl NewTabPages {
  
      pub(crate) fn forget_extension_list(&mut self, profile: &ProfileId) {
          self.book.forget_list(profile);
@@ -54854,7 +54917,7 @@ index b3e9307..fb28a45 100644
      }
  
      #[cfg(test)]
-@@ -659,6 +722,29 @@ mod tests {
+@@ -659,6 +767,29 @@ mod tests {
          std::fs::write(folder.join("manifest.json"), body).expect("manifest");
      }
  
@@ -54885,10 +54948,18 @@ index b3e9307..fb28a45 100644
      fn the_override_comes_from_each_manifest_and_the_rank_from_preferences() {
          let profile = scratch("ranks");
 diff --git a/crates/ardia-app/src/new_tab_pages/waiters.rs b/crates/ardia-app/src/new_tab_pages/waiters.rs
-index 9b3e3b1..8bbd73f 100644
+index 9b3e3b1..93fdc5d 100644
 --- a/crates/ardia-app/src/new_tab_pages/waiters.rs
 +++ b/crates/ardia-app/src/new_tab_pages/waiters.rs
-@@ -297,9 +297,13 @@ impl AppCoordinator {
+@@ -268,6 +268,7 @@ impl AppCoordinator {
+             let mut bridge = self.bridge.lock();
+             bridge.new_tab_pages.cancel_waiter(tab);
+             bridge.new_tab_pages.cancel_auto_home(tab);
++            bridge.new_tab_pages.note_settled(tab);
+             if let Some(runtime) = bridge.tab_runtime.get_mut(tab) {
+                 runtime.engine.home.pending_auto_home = false;
+             }
+@@ -297,9 +298,13 @@ impl AppCoordinator {
              crate::reconcile::canonical_profile_folder(&self.store().snapshot(), profile);
          let expected_gen = self.bridge.lock().profile_generation(profile);
          let me = self.weak();
@@ -54903,7 +54974,7 @@ index 9b3e3b1..8bbd73f 100644
              let Some(me) = me.upgrade() else {
                  return;
              };
-@@ -315,6 +319,36 @@ impl AppCoordinator {
+@@ -315,6 +320,36 @@ impl AppCoordinator {
          });
      }
  
@@ -54940,13 +55011,13 @@ index 9b3e3b1..8bbd73f 100644
      fn new_tab_list_arrived(
          &self,
          profile: ProfileId,
-@@ -322,16 +356,29 @@ impl AppCoordinator {
+@@ -322,22 +357,48 @@ impl AppCoordinator {
          request: &Arc<()>,
      ) {
          let now = self.clock_now();
 -        let (due, expired) = {
 +        let state = self.store().snapshot();
-+        let (due, expired, restored) = {
++        let (due, expired, restored, first) = {
              let mut bridge = self.bridge.lock();
              if !bridge.finish_extension_load(&profile, request) {
                  return;
@@ -54957,12 +55028,16 @@ index 9b3e3b1..8bbd73f 100644
 +                Some(list) => {
 +                    let pages = &mut bridge.new_tab_pages;
 +                    let (due, expired) = pages.book.set_list(profile.clone(), list, now);
-+                    (due, expired, pages.adopt_restored(&state, &profile))
++                    let known = pages.has_adopted(&profile);
++                    let restored = pages.adopt_restored(&state, &profile);
++                    let first = !known && pages.has_adopted(&profile);
++                    (due, expired, restored, first)
 +                }
 +                None => (
 +                    Vec::new(),
 +                    bridge.new_tab_pages.book.drain_expired(now),
 +                    Vec::new(),
++                    false,
 +                ),
              }
          };
@@ -54973,6 +55048,121 @@ index 9b3e3b1..8bbd73f 100644
          for late in expired {
              self.clear_extension_wait(&late.origin.tab);
          }
+         for late in due {
+             self.open_late_new_tab_page(late);
+         }
++        if first {
++            let state = self.store().snapshot();
++            let bare = self.bridge.lock().new_tab_pages.left_bare(&state, &profile);
++            for tab in bare {
++                if !crate::control_decide::typed_opening_waits(&tab) {
++                    self.open_new_tab_home_in(&tab);
++                }
++            }
++        }
+         self.arm_new_tab_wait_expiry();
+     }
+ 
+@@ -453,3 +514,99 @@ impl AppCoordinator {
+         self.finish_new_tab_opening(origin.tab, url, mark.then_some(&choice));
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use ardia_engine::{BrowserEngine, MockBrowserEngine};
++    use ardia_state::ids::IdGen;
++    use ardia_state::persistence::session::{LoadOptions, SessionData};
++    use ardia_state::{BrowserState, BrowserStore};
++
++    const SHIPPED: &str = "chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/index.html";
++
++    fn started() -> (Arc<AppCoordinator>, WindowId, TabId, ProfileId) {
++        let session = SessionData::fresh(LoadOptions::default());
++        let store = Arc::new(BrowserStore::in_memory(
++            BrowserState::from_session(session, 1_795_000_000_000),
++            IdGen::with_launch("barehome"),
++        ));
++        let engine: Arc<dyn BrowserEngine> = Arc::new(MockBrowserEngine::started());
++        let app = AppCoordinator::new(store, engine, crate::CoordinatorConfig::default());
++        app.start();
++        app.pump();
++        let window = app.focused_window().unwrap();
++        let state = app.store().snapshot();
++        let tab = state.active_tab(window.as_str()).unwrap();
++        assert!(shows_bare_new_tab(tab));
++        (app.clone(), window, tab.id.clone(), tab.profile_id.clone())
++    }
++
++    fn list_arrives(app: &AppCoordinator, profile: &ProfileId, rank: f64) {
++        app.bridge.lock().forget_extension_load(profile);
++        let request = app
++            .bridge
++            .lock()
++            .begin_extension_load(profile, false)
++            .unwrap();
++        app.bridge.lock().advance_extension_load(profile, &request);
++        let list = vec![NewTabCandidate {
++            id: "aeblfdkhhhdcdjpifhhbdiojplfjncoa".into(),
++            enabled: true,
++            new_tab_page: Some("index.html".into()),
++            new_tab_rank: Some(rank),
++        }];
++        app.new_tab_list_arrived(profile.clone(), Some(list), &request);
++        app.pump();
++    }
++
++    fn shown(app: &AppCoordinator, tab: &TabId) -> String {
++        let state = app.store().snapshot();
++        let listed = state.tab(tab.as_str()).unwrap();
++        listed
++            .live
++            .navigation
++            .clone()
++            .unwrap_or_else(|| listed.url.clone())
++    }
++
++    #[test]
++    fn a_tab_nobody_waits_for_gets_the_shipped_page_when_it_is_known() {
++        let _scope = crate::control_scope::ControlScope::isolated();
++        let (app, window, tab, profile) = started();
++        app.bridge.lock().new_tab_pages.cancel_waiter(&tab);
++        assert!(!app.bridge.lock().new_tab_pages.has_waiter(&profile));
++        list_arrives(&app, &profile, f64::MAX);
++        assert_eq!(shown(&app, &tab), SHIPPED);
++
++        let later = app
++            .dispatch_action(Action::NewTab {
++                window,
++                tab: ardia_state::actions::NewTab::default(),
++            })
++            .unwrap()
++            .tab
++            .unwrap();
++        app.bridge.lock().new_tab_pages.cancel_waiter(&later);
++        list_arrives(&app, &profile, f64::MAX);
++        assert_eq!(shown(&app, &later), "", "only the first list fills tabs in");
++    }
++
++    #[test]
++    fn a_tab_in_use_and_an_installed_page_keep_the_plain_page() {
++        let _scope = crate::control_scope::ControlScope::isolated();
++        let (app, _, tab, profile) = started();
++        app.cancel_late_new_tab_page(&tab);
++        list_arrives(&app, &profile, f64::MAX);
++        assert_eq!(shown(&app, &tab), "", "the person typed in it");
++
++        let (app, _, tab, profile) = started();
++        app.bridge.lock().new_tab_pages.cancel_waiter(&tab);
++        list_arrives(&app, &profile, 0.0);
++        assert_eq!(
++            shown(&app, &tab),
++            "",
++            "an installed page keeps its time limit"
++        );
++    }
++}
 diff --git a/crates/ardia-app/src/new_tab_theme.rs b/crates/ardia-app/src/new_tab_theme.rs
 new file mode 100644
 index 0000000..9bc9270
