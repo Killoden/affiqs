@@ -73730,6 +73730,32 @@ index 848d206..1e1763e 100644
          && !page_full_screen
          && !in_split
          && window.kind != WindowKind::LittleArdia;
+diff --git a/crates/ardia-ui/src/content/auto_hide.rs b/crates/ardia-ui/src/content/auto_hide.rs
+index ab4460f..f59e424 100644
+--- a/crates/ardia-ui/src/content/auto_hide.rs
++++ b/crates/ardia-ui/src/content/auto_hide.rs
+@@ -249,7 +249,7 @@ pub fn collapsed_bar(
+     let ink = ink_for(c, Some(tab));
+     let host = Arc::clone(c.host);
+     let reveal = tab.id.clone();
+-    let label = ardia_state::omnibox::url::breadcrumb_host(&tab.url);
++    let label = crate::content::toolbar::site_name(&tab.url);
+     let enter = c.window.id.clone();
+     let leave = c.window.id.clone();
+     let click_window = c.window.id.clone();
+diff --git a/crates/ardia-ui/src/content/split_empty.rs b/crates/ardia-ui/src/content/split_empty.rs
+index 55c9ce5..2a564db 100644
+--- a/crates/ardia-ui/src/content/split_empty.rs
++++ b/crates/ardia-ui/src/content/split_empty.rs
+@@ -187,7 +187,7 @@ pub fn tab_label(tab: &Tab) -> String {
+             tab.title.clone()
+         };
+     }
+-    let host = ardia_state::omnibox::url::breadcrumb_host(&tab.url);
++    let host = crate::content::toolbar::site_name(&tab.url);
+     let host = host.strip_prefix("www.").unwrap_or(&host).to_owned();
+     if host.is_empty() {
+         if tab.title.is_empty() {
 diff --git a/crates/ardia-ui/src/content/split_view.rs b/crates/ardia-ui/src/content/split_view.rs
 index d6cf4b0..0d0d1ab 100644
 --- a/crates/ardia-ui/src/content/split_view.rs
@@ -73771,6 +73797,72 @@ index d6cf4b0..0d0d1ab 100644
          if let Some(bar) = self
              .bar(cx)
              .filter(|bar| crate::bookmarks_bar::holds_tab_drop(bar, cx))
+diff --git a/crates/ardia-ui/src/content/toolbar.rs b/crates/ardia-ui/src/content/toolbar.rs
+index 2b6733c..df59809 100644
+--- a/crates/ardia-ui/src/content/toolbar.rs
++++ b/crates/ardia-ui/src/content/toolbar.rs
+@@ -487,6 +487,14 @@ fn page_button(bar: &Bar, tab: &Tab) -> AnyElement {
+     )
+ }
+ 
++pub fn site_name(url: &str) -> String {
++    if ardia_state::new_tab_extensions::extension_address_id(url).is_some() {
++        String::new()
++    } else {
++        breadcrumb_host(url)
++    }
++}
++
+ pub fn page_host_label(url: &str) -> String {
+     if url.starts_with("file:") {
+         "File".to_owned()
+@@ -2115,6 +2123,13 @@ mod tests {
+         assert_eq!(band_corners(0.0), (0.0, 0.0));
+     }
+ 
++    #[test]
++    fn an_extension_page_has_no_site_name() {
++        let home = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/index.html";
++        assert_eq!(site_name(home), "");
++        assert_eq!(site_name("https://www.a.example/x"), "a.example");
++    }
++
+     #[test]
+     fn urls_split_into_a_bright_host_and_a_dim_path() {
+         assert_eq!(
+diff --git a/crates/ardia-ui/src/content/web_slot.rs b/crates/ardia-ui/src/content/web_slot.rs
+index 7136a3d..a0e15b3 100644
+--- a/crates/ardia-ui/src/content/web_slot.rs
++++ b/crates/ardia-ui/src/content/web_slot.rs
+@@ -820,7 +820,8 @@ impl SlotCorners {
+ 
+ pub fn placeholder(c: &Chrome, tab: &Tab, corners: SlotCorners) -> AnyElement {
+     let p: &Palette = c.p;
+-    let url = SharedString::from(display_url(&tab.url));
++    let extension = ardia_state::new_tab_extensions::extension_address_id(&tab.url).is_some();
++    let url = (!extension).then(|| SharedString::from(display_url(&tab.url)));
+     let loading = tab.live.loading;
+     div()
+         .id(SharedString::from(format!("web-placeholder:{}", tab.id)))
+@@ -857,15 +858,15 @@ pub fn placeholder(c: &Chrome, tab: &Tab, corners: SlotCorners) -> AnyElement {
+                 .truncate()
+                 .child(tab_title(tab)),
+         )
+-        .child(
++        .children(url.map(|url| {
+             div()
+                 .max_w(px(520.))
+                 .px(px(space::XXXL))
+                 .text_size(px(crate::primitives::tokens::type_size::small()))
+                 .text_color(p.text_tertiary)
+                 .truncate()
+-                .child(url),
+-        )
++                .child(url)
++        }))
+         .when(loading, |this| this.child(spinner(14., p.text_secondary)))
+         .into_any_element()
+ }
 diff --git a/crates/ardia-ui/src/file_prompt.rs b/crates/ardia-ui/src/file_prompt.rs
 index dee811a..eb6a90a 100644
 --- a/crates/ardia-ui/src/file_prompt.rs
@@ -75200,6 +75292,23 @@ index ab355a7..e11397d 100644
                              corner,
                              &layer.p,
                          )
+diff --git a/crates/ardia-ui/src/omnibox/labels.rs b/crates/ardia-ui/src/omnibox/labels.rs
+index e90e588..325a300 100644
+--- a/crates/ardia-ui/src/omnibox/labels.rs
++++ b/crates/ardia-ui/src/omnibox/labels.rs
+@@ -35,7 +35,11 @@ pub fn suggestion_labels(s: &Suggestion) -> (String, Option<String>) {
+             (clip_row_text(&display_url(url)), None)
+         }
+         Suggestion::Page { url, title, .. } => {
+-            (clip_row_text(title), Some(clip_row_text(&display_url(url))))
++            let extension = ardia_state::new_tab_extensions::extension_address_id(url).is_some();
++            (
++                clip_row_text(title),
++                (!extension).then(|| clip_row_text(&display_url(url))),
++            )
+         }
+         Suggestion::Search {
+             query,
 diff --git a/crates/ardia-ui/src/onboarding/copy.rs b/crates/ardia-ui/src/onboarding/copy.rs
 index 56655b2..90b3f5a 100644
 --- a/crates/ardia-ui/src/onboarding/copy.rs
@@ -77912,6 +78021,30 @@ index b7bb96d..55d47b9 100644
          let (lo, hi) = drag_range(drag.from, count);
          let dx = if lifted {
              drag.dx
+diff --git a/crates/ardia-ui/src/sidebar/hover_card.rs b/crates/ardia-ui/src/sidebar/hover_card.rs
+index e5b981f..94f81e0 100644
+--- a/crates/ardia-ui/src/sidebar/hover_card.rs
++++ b/crates/ardia-ui/src/sidebar/hover_card.rs
+@@ -1143,7 +1143,8 @@ fn card_shell(
+ }
+ 
+ pub fn card_address(url: &str, full_url: bool) -> String {
+-    if url.is_empty() {
++    let extension = ardia_state::new_tab_extensions::extension_address_id(url).is_some();
++    if url.is_empty() || extension {
+         return String::new();
+     }
+     if full_url {
+@@ -1377,6 +1378,9 @@ mod tests {
+             979. - 8. - WIDTH
+         );
+         assert_eq!(card_address("", false), "");
++        let home = "chrome-extension://abcdefghijklmnopabcdefghijklmnop/index.html";
++        assert_eq!(card_address(home, false), "");
++        assert_eq!(card_address(home, true), "");
+         assert!(!card_address("https://github.com/a/b", false).contains('/'));
+         assert!(card_address("https://github.com/a/b", true).contains("/a/b"));
+     }
 diff --git a/crates/ardia-ui/src/sidebar/pinned_grid.rs b/crates/ardia-ui/src/sidebar/pinned_grid.rs
 index d729581..777c5b8 100644
 --- a/crates/ardia-ui/src/sidebar/pinned_grid.rs
@@ -78016,6 +78149,33 @@ index 991aace..f6dd8ae 100644
                  tile_glyph(
                      &look,
                      w,
+diff --git a/crates/ardia-ui/src/sidebar/row_look.rs b/crates/ardia-ui/src/sidebar/row_look.rs
+index 8034d6d..7bc2338 100644
+--- a/crates/ardia-ui/src/sidebar/row_look.rs
++++ b/crates/ardia-ui/src/sidebar/row_look.rs
+@@ -534,7 +534,7 @@ pub fn icon_size_for(look: &Look, quiet: bool) -> f32 {
+ 
+ pub fn plain_tooltip(tab: &Tab) -> String {
+     let title = tab.display_title();
+-    let host = ardia_state::omnibox::url::breadcrumb_host(&tab.url);
++    let host = crate::content::toolbar::site_name(&tab.url);
+     if host.is_empty() {
+         title
+     } else {
+diff --git a/crates/ardia-ui/src/sidebar/search_tabs.rs b/crates/ardia-ui/src/sidebar/search_tabs.rs
+index 4028279..f609afd 100644
+--- a/crates/ardia-ui/src/sidebar/search_tabs.rs
++++ b/crates/ardia-ui/src/sidebar/search_tabs.rs
+@@ -830,7 +830,8 @@ fn result_row(c: &Chrome, row: &Row, index: usize, selected: bool) -> AnyElement
+     let msg = chosen_msg(row, &c.window.id);
+     let emit = c.emit.clone();
+     let click_key = key.clone();
+-    let url = (!row.url.is_empty()).then(|| format!("— {}", display_url(&row.url)));
++    let extension = ardia_state::new_tab_extensions::extension_address_id(&row.url).is_some();
++    let url = (!row.url.is_empty() && !extension).then(|| format!("— {}", display_url(&row.url)));
+     let pick = select(key, index);
+     crate::primitives::list::ListRow::new(SharedString::from(format!("search-row:{index}")), &p)
+         .label(row.title.clone())
 diff --git a/crates/ardia-ui/src/sidebar/strip_hover.rs b/crates/ardia-ui/src/sidebar/strip_hover.rs
 index 632231e..b634bfa 100644
 --- a/crates/ardia-ui/src/sidebar/strip_hover.rs
@@ -78297,6 +78457,19 @@ index 0000000..4bd32e2
 +        )
 +    })
 +}
+diff --git a/crates/ardia-ui/src/sidebar/tab_switcher.rs b/crates/ardia-ui/src/sidebar/tab_switcher.rs
+index 0038b1c..dddcc5a 100644
+--- a/crates/ardia-ui/src/sidebar/tab_switcher.rs
++++ b/crates/ardia-ui/src/sidebar/tab_switcher.rs
+@@ -1585,7 +1585,7 @@ fn list_pane(
+     let site = if tab.url.is_empty() {
+         String::new()
+     } else {
+-        ardia_state::omnibox::url::breadcrumb_host(&tab.url)
++        crate::content::toolbar::site_name(&tab.url)
+     };
+     let debug_id = tab.id.clone();
+     div()
 diff --git a/crates/ardia-ui/src/sidebar/update_button.rs b/crates/ardia-ui/src/sidebar/update_button.rs
 index 56048a3..2e7c397 100644
 --- a/crates/ardia-ui/src/sidebar/update_button.rs
@@ -80172,6 +80345,33 @@ index 4cbda92..de8d9a3 100644
      #[test]
      fn a_hidden_sidebar_puts_the_caption_buttons_in_the_top_right_corner() {
          let _windows = Pinned::on(Platform::Windows);
+diff --git a/crates/ardia-ui/src/window/chrome.rs b/crates/ardia-ui/src/window/chrome.rs
+index 0587484..1a755a7 100644
+--- a/crates/ardia-ui/src/window/chrome.rs
++++ b/crates/ardia-ui/src/window/chrome.rs
+@@ -372,6 +372,9 @@ impl TabHoverCard {
+             pinned_line: crate::sidebar::hover_card::away_from_pin(tab)
+                 .then_some(tab.pinned_url.as_deref())
+                 .flatten()
++                .filter(|url| {
++                    ardia_state::new_tab_extensions::extension_address_id(url).is_none()
++                })
+                 .map(pinned_line),
+             full_url,
+             sleeping: tab.page.is_asleep(),
+@@ -398,7 +401,11 @@ impl TabHoverCard {
+                 renamed: false,
+             }),
+             address: crate::sidebar::hover_card::card_address(page.url, full_url),
+-            pinned_line: home.map(pinned_line),
++            pinned_line: home
++                .filter(|url| {
++                    ardia_state::new_tab_extensions::extension_address_id(url).is_none()
++                })
++                .map(pinned_line),
+             title: page.title,
+             full_url,
+             sleeping: page.sleeping,
 diff --git a/crates/ardia-ui/src/window/layout.rs b/crates/ardia-ui/src/window/layout.rs
 index a6b5b70..2e3e7ac 100644
 --- a/crates/ardia-ui/src/window/layout.rs

@@ -190,8 +190,11 @@
   fetch("https://api.github.com/repos/Killoden/affiqs/releases?per_page=10").then(r => r.ok ? r.json() : []).then(list => {
     list = list.filter(r => !r.draft && !r.prerelease); if (!list.length) return;
     const file = list[0].assets.find(a => a.name === "Affiqs-Setup-x64.exe");
-    if (list[0].assets.some(a => a.name === "Affiqs-Mac-Apple.dmg")) {
-      const m = $("mac"); m.href = "https://github.com/Killoden/affiqs/releases/latest/download/Affiqs-Mac-Apple.dmg";
+    // версия для Mac собирается дольше, поэтому берём самую свежую из готовых
+    const mac = list.map(r => name => r.assets.find(a => a.name === name)?.browser_download_url).find(get => get("Affiqs-Mac-Apple.dmg"));
+    if (mac) {
+      const m = $("mac"); m.href = mac("Affiqs-Mac-Apple.dmg");
+      for (const a of document.querySelectorAll("a[href$=\"Affiqs-Mac-Intel.dmg\"]")) a.href = mac("Affiqs-Mac-Intel.dmg") || a.href;
       m.textContent = "Скачать для Mac"; m.classList.remove("soon"); m.removeAttribute("aria-disabled");
       for (const id of ["macnote", "macsetup"]) $(id).hidden = false;
     }
