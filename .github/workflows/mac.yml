@@ -32,6 +32,9 @@ jobs:
         run: bash mac/build.sh
       - uses: actions/upload-artifact@v4
         with: { name: "Affiqs-Mac-${{ matrix.name }}", path: "out/*.dmg", if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "start-${{ matrix.name }}", path: "screen.png\nstart.log", if-no-files-found: ignore }
       - name: Add to the release
         if: inputs.publish
         env: { GH_TOKEN: "${{ github.token }}" }

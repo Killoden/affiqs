@@ -44,7 +44,7 @@ lipo -archs "$contents/MacOS/ardia"
 # opens once: it must stay up for a while and load its home page folder
 if [[ "$(uname -m)" == "$ARCH" ]]; then
   data="$(mktemp -d)"
-  ARDIA_BACKGROUND=1 ARDIA_DATA_DIR="$data" "$contents/MacOS/ardia" >start.log 2>&1 & pid=$!
+  ARDIA_DATA_DIR="$data" "$contents/MacOS/ardia" >start.log 2>&1 & pid=$!
   sleep 25
   if ! kill -0 $pid 2>/dev/null; then echo "it closed by itself:"; tail -40 start.log; exit 1; fi
   screencapture -x screen.png || true
