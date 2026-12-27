@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version: { description: "Version, like 1.0.2", required: true }
+      run: { description: "Number of a mac run whose files to take instead", default: "" }
       machines: { description: "JSON list of machines", default: '["macos-26-intel","macos-15-intel","macos-15"]' }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 jobs:
   look:
     strategy:
@@ -15,11 +16,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Start it and take pictures
-        env: { VERSION: "${{ inputs.version }}" }
+        env: { VERSION: "${{ inputs.version }}", RUN: "${{ inputs.run }}", GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p shots; sw_vers; uname -m; system_profiler SPDisplaysDataType | tee shots/graphics.txt
           [[ "$(uname -m)" == arm64 ]] && NAME=Apple || NAME=Intel
-          curl -sSfL -o a.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Affiqs-Mac-$NAME.dmg"
+          if [[ -n "$RUN" ]]; then gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "Affiqs-Mac-$NAME" -D got; mv got/*.dmg a.dmg
+          else curl -sSfL -o a.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Affiqs-Mac-$NAME.dmg"; fi
           hdiutil attach -quiet -nobrowse -mountpoint "$PWD/disk" a.dmg
           cp -R disk/Affiqs.app /Applications/; hdiutil detach -quiet disk || true
           codesign --verify --deep --strict /Applications/Affiqs.app && echo "signature is whole"
