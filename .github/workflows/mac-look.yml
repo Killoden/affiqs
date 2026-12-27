@@ -1,0 +1,38 @@
+# Starts an already published Mac version and keeps pictures of it. Nothing is built.
+name: mac-look
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version, like 1.0.2", required: true }
+permissions: { contents: read }
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { machine: macos-26-intel, name: Intel }
+          - { machine: macos-15, name: Apple }
+          - { machine: macos-14, name: Apple }
+          - { machine: macos-26, name: Apple }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 20
+    steps:
+      - name: Start it and take pictures
+        env: { VERSION: "${{ inputs.version }}", NAME: "${{ matrix.name }}" }
+        run: |
+          mkdir -p shots; sw_vers; uname -m
+          curl -sSfL -o a.dmg "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Affiqs-Mac-$NAME.dmg"
+          hdiutil attach -quiet -nobrowse -mountpoint "$PWD/disk" a.dmg
+          cp -R disk/Affiqs.app /Applications/; hdiutil detach -quiet disk || true
+          codesign --verify --deep --strict /Applications/Affiqs.app && echo "signature is whole"
+          ARDIA_REMOTE_DEBUGGING_PORT=9477 ARDIA_TEST=1 /Applications/Affiqs.app/Contents/MacOS/ardia > shots/start.log 2>&1 & pid=$!
+          for s in 10 20 30 40; do sleep $s; screencapture -x "shots/after-$s.png" || true; done
+          osascript -e 'tell application "System Events" to keystroke "t" using command down' || true
+          sleep 8; screencapture -x shots/new-tab.png || true
+          curl -s -m 5 http://127.0.0.1:9477/json/list > shots/pages.json || true
+          ls ~/Library/Application\ Support | grep -i "affiqs\|ardia" > shots/folder.txt || true
+          if kill -0 $pid; then echo "still running after 110 seconds"; else echo "it closed by itself"; tail -40 shots/start.log; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "look-${{ matrix.machine }}", path: shots }
